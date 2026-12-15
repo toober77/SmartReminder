@@ -33,3 +33,14 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# Signing secrets (never commit)
+*.p12
+*.pem
+keystore.properties
+signing.properties
+*signing*.properties
+*keystore*.properties
+smartreminder.properties
+keystores/
+keys/
