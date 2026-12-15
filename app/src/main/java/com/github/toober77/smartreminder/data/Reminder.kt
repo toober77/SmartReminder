@@ -1,8 +1,11 @@
 package com.github.toober77.smartreminder.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import com.github.toober77.smartreminder.schedule.RuleCodec
 import com.github.toober77.smartreminder.schedule.Schedule
+import com.github.toober77.smartreminder.schedule.ScheduleRule
 import com.github.toober77.smartreminder.schedule.ScheduleMode
 
 @Entity(tableName = "reminders")
@@ -24,7 +27,11 @@ data class Reminder(
     val anchorAt: Long = System.currentTimeMillis(),
     val nextTriggerAt: Long? = null,
     val lastAlertAt: Long? = null,
+    /** v1.0.1 起：排程規則清單（RuleCodec 編碼）。 */
+    @ColumnInfo(defaultValue = "") val rules: String = "",
 )
+
+fun Reminder.ruleList(): List<ScheduleRule> = RuleCodec.decode(rules)
 
 fun Reminder.toSchedule(): Schedule = Schedule(
     mode = runCatching { ScheduleMode.valueOf(mode) }.getOrDefault(ScheduleMode.NONE),

@@ -27,6 +27,14 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".NotificationEditActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.github.toober77.smartreminder.notification"
+            android:windowSoftInputMode="adjustResize" />
+
         <receiver
             android:name=".alarm.ActionReceiver"
             android:exported="false" />

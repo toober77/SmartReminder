@@ -163,4 +163,17 @@ class ScheduleCalculatorTest {
         assertEquals(true, ScheduleCalculator.inWindow(m(5, 59), m(22), m(6)))
         assertEquals(false, ScheduleCalculator.inWindow(m(12), m(22), m(6)))
     }
+
+    @Test fun defaultOnce_nextRoundHour() {
+        assertEquals(t(14, 11, 0), DefaultTimes.nextRoundHour(t(14, 10, 20), zone))
+    }
+
+    @Test fun defaultOnce_skipsHourLessThanFiveMinutesAway() {
+        assertEquals(t(14, 12, 0), DefaultTimes.nextRoundHour(t(14, 10, 57), zone))
+        assertEquals(t(14, 11, 0), DefaultTimes.nextRoundHour(t(14, 10, 0), zone))
+    }
+
+    @Test fun defaultOnce_crossesMidnight() {
+        assertEquals(t(15, 1, 0), DefaultTimes.nextRoundHour(t(14, 23, 58), zone))
+    }
 }

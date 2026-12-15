@@ -28,7 +28,9 @@ import com.github.toober77.smartreminder.ui.SettingsScreen
 import com.github.toober77.smartreminder.ui.SmartReminderTheme
 import kotlinx.coroutines.launch
 
-class MainActivity : ComponentActivity() {
+open class MainActivity : ComponentActivity() {
+    /** 從通知開啟時為 true：儲存或返回就直接離開 App，不回到列表。 */
+    protected open val fromNotification = false
     private val route = mutableStateOf<Route>(Route.Home)
     private val resumeTick = mutableIntStateOf(0)
 
@@ -41,7 +43,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             SmartReminderTheme {
-                AppRoot(route.value, { route.value = it }, resumeTick.intValue)
+                AppRoot(route.value, { route.value = it }, resumeTick.intValue, fromNotification) { finishAndRemoveTask() }
             }
         }
     }
@@ -68,7 +70,8 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AppRoot(route: Route, nav: (Route) -> Unit, resumeTick: Int) {
+private fun AppRoot(route: Route, nav: (Route) -> Unit, resumeTick: Int, fromNotification: Boolean, exitApp: () -> Unit) {
+    val exitToList: () -> Unit = if (fromNotification) exitApp else ({ nav(Route.Home) })
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -81,11 +84,11 @@ private fun AppRoot(route: Route, nav: (Route) -> Unit, resumeTick: Int) {
             notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
-    BackHandler(enabled = route != Route.Home) { nav(Route.Home) }
+    BackHandler(enabled = fromNotification || route != Route.Home) { exitToList() }
     when (route) {
         Route.Home -> ListScreen(nav, resumeTick)
-        is Route.Edit -> EditScreen(route.id, nav)
-        is Route.ScheduleEdit -> ScheduleScreen(route.id, nav)
+        is Route.Edit -> EditScreen(route.id, nav, exitToList)
+        is Route.ScheduleEdit -> ScheduleScreen(route.id, nav, exitToList)
         Route.Settings -> SettingsScreen(nav, resumeTick)
     }
 }

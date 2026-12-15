@@ -13,6 +13,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.github.toober77.smartreminder.MainActivity
 import com.github.toober77.smartreminder.Nav
+import com.github.toober77.smartreminder.NotificationEditActivity
 import com.github.toober77.smartreminder.R
 import com.github.toober77.smartreminder.alarm.ActionReceiver
 import com.github.toober77.smartreminder.data.Reminder
@@ -50,7 +51,7 @@ object Notifier {
     }
 
     fun activityPi(ctx: Context, id: Long, route: String): PendingIntent {
-        val i = Intent(ctx, MainActivity::class.java)
+        val i = Intent(ctx, NotificationEditActivity::class.java)
             .setAction("com.github.toober77.smartreminder.open.$route")
             .putExtra(Nav.EXTRA_ROUTE, route)
             .putExtra(Nav.EXTRA_ID, id)
@@ -76,12 +77,9 @@ object Notifier {
         ensureChannel(ctx)
         val id = r.id.toInt()
         val title = r.title.ifBlank { "提醒" }
-        val body = r.note.ifBlank { "點這裡編輯內容" }
         val b = NotificationCompat.Builder(ctx, CHANNEL_ALERT)
             .setSmallIcon(R.drawable.ic_stat_reminder)
             .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setOngoing(true)
             .setAutoCancel(false)
             .setOnlyAlertOnce(false)
@@ -94,9 +92,12 @@ object Notifier {
             .setWhen(r.lastAlertAt ?: r.createdAt)
             .setContentIntent(activityPi(ctx, r.id, Nav.ROUTE_EDIT))
             .setDeleteIntent(broadcastPi(ctx, r.id, ActionReceiver.ACTION_DISMISSED))
-            .addAction(0, "設定", activityPi(ctx, r.id, Nav.ROUTE_SCHEDULE))
             .addAction(0, "完成", broadcastPi(ctx, r.id, ActionReceiver.ACTION_DONE))
             .setSilent(!alert)
+        if (r.note.isNotBlank()) {
+            b.setContentText(r.note)
+            b.setStyle(NotificationCompat.BigTextStyle().bigText(r.note))
+        }
         r.nextTriggerAt?.let { b.setSubText("下次 " + ScheduleText.short(it, ZoneId.systemDefault())) }
         try {
             if (alert) nmc.cancel(id)

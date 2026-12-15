@@ -7,6 +7,21 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 object ScheduleText {
+    fun describeRule(r: ScheduleRule, zone: ZoneId): String {
+        val end = r.endEpochDay?.let { "，到 " + date(it) } ?: ""
+        val tag = if (r.repeat) "重複" else "單次"
+        return when (r.type) {
+            RuleType.AT -> "指定時間：" + (r.onceAt?.let { dateTime(it, zone) } ?: "未設定")
+            RuleType.TIMES -> tag + "・" + (if (r.repeat || r.weekdays != Schedule.ALL_DAYS) weekdays(r.weekdays) + " " else "") +
+                r.cleanTimes().joinToString("、") { tod(it) } + end
+            RuleType.INTERVAL -> tag + "・" + weekdays(r.weekdays) + " 每 " + interval(r.intervalMinutes) +
+                (if (r.hasWindow) "（" + tod(r.windowStart!!) + "–" + tod(r.windowEnd!!) + "）" else "") + end
+        }
+    }
+
+    fun describeRules(rules: List<ScheduleRule>, zone: ZoneId): String =
+        if (rules.isEmpty()) "不自動重新提醒" else rules.joinToString("；") { describeRule(it, zone) }
+
     val DAY_NAMES = listOf("一", "二", "三", "四", "五", "六", "日")
     private val dateTimeFmt = DateTimeFormatter.ofPattern("M/d (E) HH:mm", Locale.TAIWAN)
     private val shortFmt = DateTimeFormatter.ofPattern("M/d HH:mm", Locale.TAIWAN)

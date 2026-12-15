@@ -43,7 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.github.toober77.smartreminder.alarm.Engine
 import com.github.toober77.smartreminder.data.AppDatabase
 import com.github.toober77.smartreminder.data.Reminder
-import com.github.toober77.smartreminder.data.toSchedule
+import com.github.toober77.smartreminder.data.ruleList
 import com.github.toober77.smartreminder.schedule.ScheduleText
 import kotlinx.coroutines.launch
 import java.time.ZoneId
@@ -180,7 +180,7 @@ private fun ReminderCard(
                 Text(r.note, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(6.dp))
-            Text(ScheduleText.describe(r.toSchedule(), zone), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            Text(ScheduleText.describeRules(r.ruleList(), zone), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
             if (r.active) {
                 r.nextTriggerAt?.let {
                     Text("下次提醒：" + ScheduleText.dateTime(it, zone), style = MaterialTheme.typography.bodySmall)

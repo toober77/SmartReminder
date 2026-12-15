@@ -28,12 +28,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.github.toober77.smartreminder.alarm.Engine
 import com.github.toober77.smartreminder.data.AppDatabase
+import com.github.toober77.smartreminder.data.ruleList
+import com.github.toober77.smartreminder.schedule.ScheduleText
 import kotlinx.coroutines.launch
+import java.time.ZoneId
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EditScreen(id: Long, nav: (Route) -> Unit) {
+fun EditScreen(id: Long, nav: (Route) -> Unit, exit: () -> Unit) {
     val ctx = LocalContext.current
+    val zone = ZoneId.systemDefault()
     val app = ctx.applicationContext
     val scope = rememberCoroutineScope()
     var title by rememberSaveable(id) { mutableStateOf("") }
@@ -45,12 +49,24 @@ fun EditScreen(id: Long, nav: (Route) -> Unit) {
         if (!loaded) {
             val r = AppDatabase.get(app).reminderDao().get(id)
             if (r == null) {
-                nav(Route.Home)
+                exit()
             } else {
                 title = r.title
                 note = r.note
                 loaded = true
             }
+        }
+    }
+    var rulesText by rememberSaveable(id) { mutableStateOf<String?>(null) }
+    var nextAt by rememberSaveable(id) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(id, loaded) {
+        if (id != 0L) {
+            AppDatabase.get(app).reminderDao().get(id)?.let {
+                rulesText = ScheduleText.describeRules(it.ruleList(), zone)
+                nextAt = it.nextTriggerAt
+            }
+        } else {
+            rulesText = "新提醒預設：單次，下一個整點提醒一次"
         }
     }
     val canSave = loaded && !saving && (title.isNotBlank() || note.isNotBlank())
@@ -71,7 +87,7 @@ fun EditScreen(id: Long, nav: (Route) -> Unit) {
         topBar = {
             TopAppBar(
                 title = { Text(if (id == 0L) "新增提醒" else "編輯提醒") },
-                navigationIcon = { BackButton { nav(Route.Home) } },
+                navigationIcon = { BackButton { exit() } },
             )
         },
     ) { pad ->
@@ -98,12 +114,22 @@ fun EditScreen(id: Long, nav: (Route) -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Button(onClick = { save { nav(Route.Home) } }, enabled = canSave, modifier = Modifier.fillMaxWidth()) {
-                Text("儲存")
+            SectionCard("重新提醒排程") {
+                if (rulesText != null) Text(rulesText!!, style = MaterialTheme.typography.bodyMedium)
+                nextAt?.let { Text("下次提醒：" + ScheduleText.dateTime(it, zone), style = MaterialTheme.typography.bodySmall) }
+                Button(onClick = { save { nav(Route.ScheduleEdit(it)) } }, enabled = canSave, modifier = Modifier.fillMaxWidth()) {
+                    Text("設定重新提醒排程")
+                }
+                Hint("會先儲存上面的內容，再進入排程設定。")
             }
-            OutlinedButton(onClick = { save { nav(Route.ScheduleEdit(it)) } }, enabled = canSave, modifier = Modifier.fillMaxWidth()) {
-                Text("儲存並設定重新提醒時間")
+            OutlinedButton(onClick = { save { exit() } }, enabled = canSave, modifier = Modifier.fillMaxWidth()) {
+                Text("儲存")
             }
         }
     }
+}
+
+@Composable
+private fun Hint(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
