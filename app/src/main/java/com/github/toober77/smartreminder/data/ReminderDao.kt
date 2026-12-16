@@ -29,6 +29,12 @@ interface ReminderDao {
     @Update
     suspend fun update(r: Reminder)
 
+    @Query("DELETE FROM reminders WHERE active = 0 AND doneAt IS NOT NULL AND doneAt <= :cutoff")
+    suspend fun deleteExpiredDone(cutoff: Long)
+
+    @Query("SELECT MIN(doneAt) FROM reminders WHERE active = 0 AND doneAt IS NOT NULL")
+    suspend fun oldestDoneAt(): Long?
+
     @Query("DELETE FROM reminders WHERE id = :id")
     suspend fun delete(id: Long)
 }

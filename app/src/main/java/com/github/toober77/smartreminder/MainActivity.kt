@@ -57,6 +57,7 @@ open class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumeTick.intValue++
+        lifecycleScope.launch { Engine.purgeExpiredDone(applicationContext) }
     }
 
     private fun handleIntent(i: Intent?) {

@@ -6,6 +6,7 @@ import com.github.toober77.smartreminder.data.Reminder
 import com.github.toober77.smartreminder.data.ruleList
 import com.github.toober77.smartreminder.notify.Notifier
 import com.github.toober77.smartreminder.schedule.DefaultTimes
+import com.github.toober77.smartreminder.schedule.DoneRetention
 import com.github.toober77.smartreminder.schedule.RuleCalculator
 import com.github.toober77.smartreminder.schedule.RuleCleanup
 import com.github.toober77.smartreminder.schedule.RuleCodec
@@ -108,13 +109,45 @@ object Engine {
         return u
     }
 
-    /** 按「完成」：取消鬧鐘、清除通知，並直接從資料庫刪除這則提醒（不保留已完成項目）。 */
-    suspend fun complete(ctx: Context, id: Long) = delete(ctx, id)
+    /** 按「完成」：取消鬧鐘、清除通知，移到「已完成」並記錄完成時間；滿 24 小時後自動刪除。 */
+    suspend fun complete(ctx: Context, id: Long) {
+        val r = dao(ctx).get(id) ?: return
+        AlarmScheduler.cancel(ctx, id)
+        Notifier.cancel(ctx, id)
+        dao(ctx).update(r.copy(active = false, doneAt = System.currentTimeMillis(), nextTriggerAt = null))
+        scheduleCleanup(ctx)
+    }
+
+    /** 刪除已完成滿 24 小時的提醒，並排下一次清除。 */
+    suspend fun purgeExpiredDone(ctx: Context) {
+        dao(ctx).deleteExpiredDone(System.currentTimeMillis() - DoneRetention.RETENTION_MS)
+        scheduleCleanup(ctx)
+    }
+
+    /** 下一次有已完成項目到期時，用非精確鬧鐘（不需精準鬧鐘權限、省電）叫醒來清除。沒有已完成項目就不排。 */
+    private suspend fun scheduleCleanup(ctx: Context) {
+        val oldest = dao(ctx).oldestDoneAt()
+        if (oldest == null) CleanupScheduler.cancel(ctx)
+        else CleanupScheduler.schedule(ctx, maxOf(DoneRetention.deleteAt(oldest), System.currentTimeMillis() + 60_000L))
+    }
+
+    /** 重新啟用（復原）：清掉完成時間，回到進行中，所有規則重新開始並重新掛通知與排程。 */
+    suspend fun reactivate(ctx: Context, id: Long) {
+        val r = dao(ctx).get(id) ?: return
+        val now = System.currentTimeMillis()
+        val rules = r.ruleList().map { it.copy(firedTimes = emptySet(), done = false, anchorAt = now) }
+        val next = RuleCalculator.nextAll(rules, now, zone)
+        val u = r.copy(active = true, doneAt = null, anchorAt = now, rules = RuleCodec.encode(rules), nextTriggerAt = next)
+        dao(ctx).update(u)
+        apply(ctx, u)
+        scheduleCleanup(ctx)
+    }
 
     suspend fun delete(ctx: Context, id: Long) {
         AlarmScheduler.cancel(ctx, id)
         Notifier.cancel(ctx, id)
         dao(ctx).delete(id)
+        scheduleCleanup(ctx)
     }
 
     /** Android 14+ 使用者仍可滑掉常駐通知：還沒完成就安靜地補回去。 */
@@ -128,6 +161,7 @@ object Engine {
      * 錯過的提醒會立刻補提醒一次。
      */
     suspend fun restoreAll(ctx: Context) {
+        purgeExpiredDone(ctx)
         val now = System.currentTimeMillis()
         for (r in dao(ctx).getActive()) {
             val due = r.nextTriggerAt

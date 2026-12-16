@@ -64,12 +64,12 @@ abstract class AppDatabase : RoomDatabase() {
 
         /**
          * v1.0.1 → v1.0.2（schema 不變，只整理資料）：
-         * - 刪除已按「完成」的提醒（v1.0.2 起完成就直接刪除）
+         * - 已完成的提醒保留（滿 24 小時才自動刪除）；沒有完成時間的以升級當下為完成時間
          * - 單次規則已響過的時間點直接移除；整條響完的單次規則移除
          */
         val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("DELETE FROM reminders WHERE active = 0")
+                db.execSQL("UPDATE reminders SET doneAt = " + System.currentTimeMillis() + " WHERE active = 0 AND doneAt IS NULL")
                 val now = System.currentTimeMillis()
                 val zone = java.time.ZoneId.systemDefault()
                 db.query("SELECT id, rules FROM reminders").use { c ->

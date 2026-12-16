@@ -44,6 +44,7 @@ import com.github.toober77.smartreminder.alarm.Engine
 import com.github.toober77.smartreminder.data.AppDatabase
 import com.github.toober77.smartreminder.data.Reminder
 import com.github.toober77.smartreminder.data.ruleList
+import com.github.toober77.smartreminder.schedule.DoneRetention
 import com.github.toober77.smartreminder.schedule.ScheduleText
 import kotlinx.coroutines.launch
 import java.time.ZoneId
@@ -80,7 +81,8 @@ fun ListScreen(nav: (Route) -> Unit, resumeTick: Int) {
         },
     ) { pad ->
         val list = items
-        val active = list.orEmpty()
+        val active = list.orEmpty().filter { it.active }
+        val done = list.orEmpty().filterNot { it.active }
         LazyColumn(
             Modifier.fillMaxSize().padding(pad),
             contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 96.dp),
@@ -102,8 +104,24 @@ fun ListScreen(nav: (Route) -> Unit, resumeTick: Int) {
                     onEdit = { nav(Route.Edit(r.id)) },
                     onSchedule = { nav(Route.ScheduleEdit(r.id)) },
                     onDone = { scope.launch { Engine.complete(app, r.id) } },
+                    onReactivate = {},
                     onDelete = { confirmDelete = r },
                 )
+            }
+            if (done.isNotEmpty()) {
+                item {
+                    Text("已完成", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                }
+                items(done, key = { it.id }) { r ->
+                    ReminderCard(
+                        r, zone,
+                        onEdit = { nav(Route.Edit(r.id)) },
+                        onSchedule = { nav(Route.ScheduleEdit(r.id)) },
+                        onDone = {},
+                        onReactivate = { scope.launch { Engine.reactivate(app, r.id) } },
+                        onDelete = { confirmDelete = r },
+                    )
+                }
             }
         }
     }
@@ -149,6 +167,7 @@ private fun ReminderCard(
     onEdit: () -> Unit,
     onSchedule: () -> Unit,
     onDone: () -> Unit,
+    onReactivate: () -> Unit,
     onDelete: () -> Unit,
 ) {
     ElevatedCard(onClick = onEdit, modifier = Modifier.fillMaxWidth()) {
@@ -156,20 +175,39 @@ private fun ReminderCard(
             Text(
                 r.title.ifBlank { "提醒" },
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = if (r.active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (r.note.isNotBlank()) {
                 Text(r.note, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(6.dp))
             Text(ScheduleText.describeRules(r.ruleList(), zone), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-            r.nextTriggerAt?.let {
-                Text("下次提醒：" + ScheduleText.dateTime(it, zone), style = MaterialTheme.typography.bodySmall)
+            if (r.active) {
+                r.nextTriggerAt?.let {
+                    Text("下次提醒：" + ScheduleText.dateTime(it, zone), style = MaterialTheme.typography.bodySmall)
+                }
+            } else {
+                r.doneAt?.let {
+                    Text("完成於 " + ScheduleText.dateTime(it, zone), style = MaterialTheme.typography.bodySmall)
+                }
+                r.doneAt?.let {
+                    val h = DoneRetention.hoursLeft(it, System.currentTimeMillis())
+                    Text(
+                        if (h > 0) "約 " + h + " 小時後自動刪除" else "即將自動刪除",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onSchedule) { Text("排程") }
-                TextButton(onClick = onEdit) { Text("編輯") }
-                FilledTonalButton(onClick = onDone) { Text("完成") }
+                if (r.active) {
+                    TextButton(onClick = onSchedule) { Text("排程") }
+                    TextButton(onClick = onEdit) { Text("編輯") }
+                    FilledTonalButton(onClick = onDone) { Text("完成") }
+                } else {
+                    TextButton(onClick = onDelete) { Text("刪除") }
+                    FilledTonalButton(onClick = onReactivate) { Text("重新啟用") }
+                }
             }
         }
     }
