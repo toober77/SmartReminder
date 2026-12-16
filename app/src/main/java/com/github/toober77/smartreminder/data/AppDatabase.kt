@@ -6,11 +6,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import com.github.toober77.smartreminder.schedule.RuleCleanup
 import com.github.toober77.smartreminder.schedule.RuleCodec
 import com.github.toober77.smartreminder.schedule.RuleType
 import com.github.toober77.smartreminder.schedule.ScheduleRule
 
-@Database(entities = [Reminder::class], version = 2, exportSchema = true)
+@Database(entities = [Reminder::class], version = 3, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun reminderDao(): ReminderDao
 
@@ -20,7 +21,7 @@ abstract class AppDatabase : RoomDatabase() {
 
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "smart_reminder.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build().also { instance = it }
         }
 
@@ -55,6 +56,33 @@ abstract class AppDatabase : RoomDatabase() {
                         }
                         if (rule != null) {
                             db.execSQL("UPDATE reminders SET rules = ? WHERE id = ?", arrayOf<Any>(RuleCodec.encode(listOf(rule)), id))
+                        }
+                    }
+                }
+            }
+        }
+
+        /**
+         * v1.0.1 → v1.0.2（schema 不變，只整理資料）：
+         * - 刪除已按「完成」的提醒（v1.0.2 起完成就直接刪除）
+         * - 單次規則已響過的時間點直接移除；整條響完的單次規則移除
+         */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DELETE FROM reminders WHERE active = 0")
+                val now = System.currentTimeMillis()
+                val zone = java.time.ZoneId.systemDefault()
+                db.query("SELECT id, rules FROM reminders").use { c ->
+                    while (c.moveToNext()) {
+                        val id = c.getLong(0)
+                        val encoded = c.getString(1).orEmpty()
+                        val rules = RuleCodec.decode(encoded)
+                        val pruned = RuleCleanup.prune(rules, now, zone)
+                        if (pruned != rules) {
+                            db.execSQL(
+                                "UPDATE reminders SET rules = ? WHERE id = ?",
+                                arrayOf<Any>(RuleCodec.encode(pruned), id),
+                            )
                         }
                     }
                 }

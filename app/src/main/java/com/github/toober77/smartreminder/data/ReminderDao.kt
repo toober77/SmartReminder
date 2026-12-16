@@ -14,6 +14,9 @@ interface ReminderDao {
     @Query("SELECT * FROM reminders WHERE id = :id")
     suspend fun get(id: Long): Reminder?
 
+    @Query("SELECT * FROM reminders WHERE id = :id")
+    fun observe(id: Long): Flow<Reminder?>
+
     @Query("SELECT * FROM reminders WHERE active = 1")
     suspend fun getActive(): List<Reminder>
 

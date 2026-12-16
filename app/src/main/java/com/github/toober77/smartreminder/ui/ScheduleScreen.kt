@@ -45,6 +45,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -64,6 +66,7 @@ import com.github.toober77.smartreminder.data.Reminder
 import com.github.toober77.smartreminder.data.ruleList
 import com.github.toober77.smartreminder.schedule.DefaultTimes
 import com.github.toober77.smartreminder.schedule.RuleCalculator
+import com.github.toober77.smartreminder.schedule.RuleCleanup
 import com.github.toober77.smartreminder.schedule.RuleType
 import com.github.toober77.smartreminder.schedule.Schedule
 import com.github.toober77.smartreminder.schedule.ScheduleRule
@@ -97,18 +100,42 @@ private fun RuleListEditor(r: Reminder, exit: () -> Unit) {
     val scope = rememberCoroutineScope()
     val zone = remember { ZoneId.systemDefault() }
     val rules = remember(r.id) { mutableStateListOf<ScheduleRule>().apply { addAll(r.ruleList()) } }
-    var editing by rememberSaveable(r.id) { mutableStateOf<Int?>(null) } // index；-1 = 新增
+    var editing by rememberSaveable(r.id) { mutableStateOf<Long?>(null) } // 規則 id；-1 = 新增
+    // 上次與資料庫同步時的規則，用來判斷畫面開著時是否有單次時間剛好響掉
+    var baseRules by remember(r.id) { mutableStateOf(r.ruleList()) }
+    val liveFlow = remember(r.id) { AppDatabase.get(app).reminderDao().observe(r.id) }
+    val live by liveFlow.collectAsStateWithLifecycle(initialValue = r)
+    LaunchedEffect(live?.rules) {
+        val cur = live ?: return@LaunchedEffect
+        val db = cur.ruleList()
+        if (db == baseRules) return@LaunchedEffect
+        val merged = RuleCleanup.reconcile(baseRules, db, rules.toList())
+        rules.clear()
+        rules.addAll(merged)
+        baseRules = db
+    }
+    var seenLive by remember(r.id) { mutableStateOf(false) }
+    LaunchedEffect(live) {
+        if (live != null) seenLive = true
+        else if (seenLive) exit() // 提醒已被完成（刪除）
+    }
     var newType by rememberSaveable(r.id) { mutableStateOf(RuleType.TIMES.name) }
     var adding by rememberSaveable(r.id) { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
 
-    val editIndex = editing
+    val editKey = editing
+    val editIndex = when {
+        editKey == null -> null
+        editKey == -1L -> -1
+        else -> rules.indexOfFirst { it.id == editKey }.takeIf { it >= 0 }
+    }
+    LaunchedEffect(editKey, editIndex) { if (editKey != null && editIndex == null) editing = null } // 正在編輯的規則已響完被移除
     if (editIndex != null) {
         val initial = if (editIndex >= 0) rules[editIndex] else null
         RuleEditor(
             initial = initial,
             newType = RuleType.valueOf(newType),
-            newId = (rules.maxOfOrNull { it.id } ?: 0L) + 1,
+            newId = ((rules + baseRules).maxOfOrNull { it.id } ?: 0L) + 1,
             onCancel = { editing = null },
             onSave = { rule ->
                 if (editIndex >= 0) rules[editIndex] = rule else rules.add(rule)
@@ -133,12 +160,12 @@ private fun RuleListEditor(r: Reminder, exit: () -> Unit) {
             Text(r.title.ifBlank { "提醒" }, style = MaterialTheme.typography.titleMedium)
             if (rules.isEmpty()) {
                 Text(
-                    "目前沒有排程：通知會一直常駐，但不會自動重新提醒。按「＋ 新增排程」加入。",
+                    "沒有其他排程：通知會一直常駐，但不會自動重新提醒，直到你按「完成」。按「＋ 新增排程」可加入。",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             rules.forEachIndexed { i, rule ->
-                RuleCard(rule, zone, onClick = { editing = i }, onDelete = { rules.removeAt(i) })
+                RuleCard(rule, zone, onClick = { editing = rule.id }, onDelete = { rules.removeAt(i) })
             }
             OutlinedButton(onClick = { adding = true }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Filled.Add, contentDescription = null)
@@ -148,8 +175,8 @@ private fun RuleListEditor(r: Reminder, exit: () -> Unit) {
 
             SectionCard("預覽") {
                 when {
-                    rules.isEmpty() -> Text("不會自動重新提醒。")
-                    preview.isEmpty() -> Text("依目前設定沒有下一次提醒（單次的都已提醒過，或已超過結束日期）。")
+                    rules.isEmpty() -> Text("沒有其他排程，不會自動重新提醒。")
+                    preview.isEmpty() -> Text("依目前設定沒有下一次提醒（可能已超過結束日期）。")
                     else -> preview.forEach { Text("• " + ScheduleText.dateTime(it, zone)) }
                 }
             }
@@ -158,7 +185,7 @@ private fun RuleListEditor(r: Reminder, exit: () -> Unit) {
                 onClick = {
                     saving = true
                     scope.launch {
-                        Engine.updateRules(app, r.id, rules.toList())
+                        Engine.updateRules(app, r.id, rules.toList(), baseRules)
                         exit()
                     }
                 },
@@ -182,9 +209,9 @@ private fun RuleListEditor(r: Reminder, exit: () -> Unit) {
             title = { Text("新增排程") },
             text = {
                 Column {
-                    TextButton(onClick = { adding = false; editing = -1; newType = RuleType.TIMES.name }) { Text("固定時間（例如 09:00、22:00）") }
-                    TextButton(onClick = { adding = false; editing = -1; newType = RuleType.INTERVAL.name }) { Text("每隔一段時間（例如每 30 分鐘）") }
-                    TextButton(onClick = { adding = false; editing = -1; newType = RuleType.AT.name }) { Text("指定日期時間") }
+                    TextButton(onClick = { adding = false; editing = -1L; newType = RuleType.TIMES.name }) { Text("固定時間（例如 09:00、22:00）") }
+                    TextButton(onClick = { adding = false; editing = -1L; newType = RuleType.INTERVAL.name }) { Text("每隔一段時間（例如每 30 分鐘）") }
+                    TextButton(onClick = { adding = false; editing = -1L; newType = RuleType.AT.name }) { Text("指定日期時間") }
                 }
             },
             confirmButton = {},
@@ -203,7 +230,6 @@ private fun RuleCard(rule: ScheduleRule, zone: ZoneId, onClick: () -> Unit, onDe
                 val next = RuleCalculator.next(rule, System.currentTimeMillis(), zone)
                 Text(
                     when {
-                        rule.done -> "已提醒完畢"
                         next == null -> "沒有下一次"
                         else -> "下次：" + ScheduleText.dateTime(next, zone)
                     },

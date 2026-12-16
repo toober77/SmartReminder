@@ -7,6 +7,7 @@ import com.github.toober77.smartreminder.data.ruleList
 import com.github.toober77.smartreminder.notify.Notifier
 import com.github.toober77.smartreminder.schedule.DefaultTimes
 import com.github.toober77.smartreminder.schedule.RuleCalculator
+import com.github.toober77.smartreminder.schedule.RuleCleanup
 import com.github.toober77.smartreminder.schedule.RuleCodec
 import com.github.toober77.smartreminder.schedule.RuleType
 import com.github.toober77.smartreminder.schedule.ScheduleRule
@@ -18,7 +19,6 @@ object Engine {
     private fun dao(ctx: Context) = AppDatabase.get(ctx).reminderDao()
     private val zone: ZoneId get() = ZoneId.systemDefault()
 
-    /** 超過排定時間這麼久才觸發，視為「錯過」（關機、系統延遲）。 */
 
     suspend fun create(ctx: Context, title: String, note: String): Long {
         val now = System.currentTimeMillis()
@@ -42,22 +42,23 @@ object Engine {
         if (u.active) Notifier.show(ctx, u, alert = false)
     }
 
-    /** 儲存排程。設定沒變的規則保留已提醒紀錄；有改的規則重新計算。 */
-    suspend fun updateRules(ctx: Context, id: Long, newRules: List<ScheduleRule>) {
+    /**
+     * 儲存排程。
+     * @param base 畫面載入（或上次同步）時的規則，用來判斷畫面開著時是否有單次時間剛好響掉
+     */
+    suspend fun updateRules(ctx: Context, id: Long, newRules: List<ScheduleRule>, base: List<ScheduleRule> = newRules) {
         val r = dao(ctx).get(id) ?: return
         val now = System.currentTimeMillis()
-        val old = r.ruleList()
-        val merged = newRules.mapIndexed { i, n ->
-            val prev = old.firstOrNull { it.id == n.id }
-            val base = n.copy(id = n.id.takeIf { it > 0 } ?: (old.maxOfOrNull { it.id } ?: 0L) + i + 1)
-            if (prev != null && prev.sameConfig(n)) {
-                base.copy(firedTimes = prev.firedTimes, done = prev.done, anchorAt = prev.anchorAt)
-            } else {
-                base.copy(firedTimes = emptySet(), done = false, anchorAt = now)
-            }
+        val db = r.ruleList()
+        val reconciled = RuleCleanup.reconcile(base, db, newRules)
+        val merged = reconciled.mapIndexed { i, n ->
+            val prev = db.firstOrNull { it.id == n.id }
+            val nid = n.id.takeIf { it > 0 } ?: ((db + base + newRules).maxOfOrNull { it.id } ?: 0L) + i + 1
+            if (prev != null && prev.sameConfig(n)) n.copy(id = nid, anchorAt = prev.anchorAt) else n.copy(id = nid, anchorAt = now)
         }
-        val next = if (r.active) RuleCalculator.nextAll(merged, now, zone) else null
-        val u = r.copy(rules = RuleCodec.encode(merged), anchorAt = now, nextTriggerAt = next)
+        val pruned = RuleCleanup.prune(merged, now, zone)
+        val next = RuleCalculator.nextAll(pruned, now, zone)
+        val u = r.copy(rules = RuleCodec.encode(pruned), anchorAt = now, nextTriggerAt = next)
         dao(ctx).update(u)
         apply(ctx, u)
     }
@@ -80,7 +81,7 @@ object Engine {
             apply(ctx, r)
             return
         }
-        val updated = r.ruleList().map { consumeDue(it, now) }
+        val updated = RuleCleanup.prune(r.ruleList().map { consumeDue(it, now) }, now, zone)
         val next = RuleCalculator.nextAll(updated, now, zone)
         val u = r.copy(rules = RuleCodec.encode(updated), lastAlertAt = now, nextTriggerAt = next)
         dao(ctx).update(u)
@@ -107,23 +108,8 @@ object Engine {
         return u
     }
 
-    suspend fun complete(ctx: Context, id: Long) {
-        val r = dao(ctx).get(id) ?: return
-        AlarmScheduler.cancel(ctx, id)
-        Notifier.cancel(ctx, id)
-        dao(ctx).update(r.copy(active = false, doneAt = System.currentTimeMillis(), nextTriggerAt = null))
-    }
-
-    /** 重新啟用：所有規則的已提醒紀錄歸零，重新開始。 */
-    suspend fun reactivate(ctx: Context, id: Long) {
-        val r = dao(ctx).get(id) ?: return
-        val now = System.currentTimeMillis()
-        val rules = r.ruleList().map { it.copy(firedTimes = emptySet(), done = false, anchorAt = now) }
-        val next = RuleCalculator.nextAll(rules, now, zone)
-        val u = r.copy(active = true, doneAt = null, anchorAt = now, rules = RuleCodec.encode(rules), nextTriggerAt = next)
-        dao(ctx).update(u)
-        apply(ctx, u)
-    }
+    /** 按「完成」：取消鬧鐘、清除通知，並直接從資料庫刪除這則提醒（不保留已完成項目）。 */
+    suspend fun complete(ctx: Context, id: Long) = delete(ctx, id)
 
     suspend fun delete(ctx: Context, id: Long) {
         AlarmScheduler.cancel(ctx, id)
@@ -149,8 +135,16 @@ object Engine {
                 fire(ctx, r.id)
                 continue
             }
-            // 重新計算（例如時區改變）
-            val next = RuleCalculator.nextAll(r.ruleList(), now, zone) ?: due?.takeIf { it > now }
+            // 重新計算（例如時區改變）；順便清掉已響完的單次規則（舊資料或已過期的指定時間）
+            val stored = r.ruleList()
+            val pruned = RuleCleanup.prune(stored, now, zone)
+            val next = RuleCalculator.nextAll(pruned, now, zone)
+            if (pruned != stored) {
+                val cleaned = r.copy(rules = RuleCodec.encode(pruned), nextTriggerAt = next)
+                dao(ctx).update(cleaned)
+                apply(ctx, cleaned)
+                continue
+            }
             val u = if (next != due) r.copy(nextTriggerAt = next).also { dao(ctx).update(it) } else r
             apply(ctx, u)
         }

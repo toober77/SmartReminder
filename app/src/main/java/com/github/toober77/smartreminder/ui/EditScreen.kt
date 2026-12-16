@@ -17,6 +17,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.flowOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,18 +61,20 @@ fun EditScreen(id: Long, nav: (Route) -> Unit, exit: () -> Unit) {
             }
         }
     }
-    var rulesText by rememberSaveable(id) { mutableStateOf<String?>(null) }
-    var nextAt by rememberSaveable(id) { mutableStateOf<Long?>(null) }
-    LaunchedEffect(id, loaded) {
-        if (id != 0L) {
-            AppDatabase.get(app).reminderDao().get(id)?.let {
-                rulesText = ScheduleText.describeRules(it.ruleList(), zone)
-                nextAt = it.nextTriggerAt
-            }
-        } else {
-            rulesText = "新提醒預設：單次，下一個整點提醒一次"
-        }
+    // 即時觀察資料庫：畫面開著時若有單次時間響掉，排程區會同步更新
+    val liveFlow = remember(id) { if (id != 0L) AppDatabase.get(app).reminderDao().observe(id) else flowOf(null) }
+    val live by liveFlow.collectAsStateWithLifecycle(initialValue = null)
+    var seenLive by remember(id) { mutableStateOf(false) }
+    LaunchedEffect(live) {
+        if (live != null) seenLive = true
+        else if (seenLive && id != 0L) exit() // 提醒已被完成（刪除）
     }
+    val rulesText: String? = when {
+        id == 0L -> "新提醒預設：單次，下一個整點提醒一次"
+        live != null -> live!!.ruleList().let { if (it.isEmpty()) "沒有其他排程" else ScheduleText.describeRules(it, zone) }
+        else -> null
+    }
+    val nextAt: Long? = live?.nextTriggerAt
     val canSave = loaded && !saving && (title.isNotBlank() || note.isNotBlank())
 
     fun save(then: (Long) -> Unit) {

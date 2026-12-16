@@ -111,6 +111,52 @@ object RuleCalculator {
     )
 }
 
+/**
+ * v1.0.2：單次規則響過的時間直接移除，不再保留 fired 紀錄。
+ * - 單次 TIMES：拿掉已響的時間點；全部響完（或已結束）就移除整條規則
+ * - 單次 INTERVAL、AT：響過（done）就移除整條規則
+ * - 重複規則不變
+ * 另外：單次規則若已經沒有下一次（例如超過結束日期、指定時間已過），也視為結束並移除。
+ */
+object RuleCleanup {
+    fun prune(rules: List<ScheduleRule>, now: Long, zone: ZoneId): List<ScheduleRule> = rules.mapNotNull { r ->
+        if (r.repeat && r.type != RuleType.AT) return@mapNotNull r.copy(firedTimes = emptySet(), done = false)
+        val c = when {
+            r.type == RuleType.TIMES -> {
+                val left = r.cleanTimes().filter { it !in r.firedTimes }
+                if (r.done || left.isEmpty()) null else r.copy(times = left, firedTimes = emptySet())
+            }
+            r.done -> null
+            else -> r.copy(firedTimes = emptySet())
+        } ?: return@mapNotNull null
+        if (RuleCalculator.next(c, now, zone) == null) null else c
+    }
+
+    /**
+     * 排程畫面儲存時，避免把「畫面開著時剛好響掉」的單次時間又存回去。
+     * @param base 畫面載入（或上次同步）時的規則
+     * @param db 目前資料庫裡的規則
+     * @param edited 畫面上的規則
+     */
+    fun reconcile(base: List<ScheduleRule>, db: List<ScheduleRule>, edited: List<ScheduleRule>): List<ScheduleRule> =
+        edited.mapNotNull { e ->
+            val b = base.firstOrNull { it.id == e.id } ?: return@mapNotNull e
+            val d = db.firstOrNull { it.id == e.id }
+            if (d == null) {
+                // 規則在畫面開著時整個響完被移除：使用者沒改就跟著移除，有改就保留使用者的版本
+                return@mapNotNull if (e.sameConfig(b)) null else e
+            }
+            if (e.type == RuleType.TIMES && !e.repeat) {
+                val removed = b.cleanTimes().toSet() - d.cleanTimes().toSet()
+                if (removed.isEmpty()) return@mapNotNull e
+                val left = e.cleanTimes().filter { it !in removed }
+                if (left.isEmpty()) null else e.copy(times = left)
+            } else {
+                e
+            }
+        }
+}
+
 /** 規則清單的文字編碼，存在 Room 的一個欄位裡（不需要額外的 JSON 函式庫，單元測試也能直接跑）。 */
 object RuleCodec {
     private const val RS = "\u001E"
