@@ -5,7 +5,6 @@ import com.github.toober77.smartreminder.data.AppDatabase
 import com.github.toober77.smartreminder.data.Reminder
 import com.github.toober77.smartreminder.data.ruleList
 import com.github.toober77.smartreminder.notify.Notifier
-import com.github.toober77.smartreminder.schedule.DefaultTimes
 import com.github.toober77.smartreminder.schedule.DoneRetention
 import com.github.toober77.smartreminder.schedule.RuleCalculator
 import com.github.toober77.smartreminder.schedule.RuleCleanup
@@ -23,16 +22,13 @@ object Engine {
 
     suspend fun create(ctx: Context, title: String, note: String): Long {
         val now = System.currentTimeMillis()
-        // 新提醒預設一條「單次」的固定時間規則，時間為下一個整點
-        val t = Instant.ofEpochMilli(DefaultTimes.nextRoundHour(now, zone)).atZone(zone)
-        val rule = ScheduleRule(id = 1, type = RuleType.TIMES, repeat = false, times = listOf(t.hour * 60 + t.minute), anchorAt = now)
+        // v1.0.3：新提醒預設沒有排程（只常駐通知，不會定時重響）
         val id = dao(ctx).insert(
-            Reminder(
-                title = title.trim(), note = note.trim(), createdAt = now, anchorAt = now,
-                rules = RuleCodec.encode(listOf(rule)), nextTriggerAt = RuleCalculator.nextAll(listOf(rule), now, zone),
-            ),
+            Reminder(title = title.trim(), note = note.trim(), createdAt = now, anchorAt = now, rules = "", nextTriggerAt = null),
         )
+        Prefs.setNotificationsHidden(ctx, false)
         dao(ctx).get(id)?.let { apply(ctx, it) }
+        syncAddNotification(ctx)
         return id
     }
 
@@ -40,7 +36,11 @@ object Engine {
         val r = dao(ctx).get(id) ?: return
         val u = r.copy(title = title.trim(), note = note.trim())
         dao(ctx).update(u)
-        if (u.active) Notifier.show(ctx, u, alert = false)
+        if (u.active) {
+            Prefs.setNotificationsHidden(ctx, false)
+            Notifier.show(ctx, u, alert = false)
+            syncAddNotification(ctx)
+        }
     }
 
     /**
@@ -61,7 +61,9 @@ object Engine {
         val next = RuleCalculator.nextAll(pruned, now, zone)
         val u = r.copy(rules = RuleCodec.encode(pruned), anchorAt = now, nextTriggerAt = next)
         dao(ctx).update(u)
+        if (u.active) Prefs.setNotificationsHidden(ctx, false)
         apply(ctx, u)
+        syncAddNotification(ctx)
     }
 
     /**
@@ -86,9 +88,11 @@ object Engine {
         val next = RuleCalculator.nextAll(updated, now, zone)
         val u = r.copy(rules = RuleCodec.encode(updated), lastAlertAt = now, nextTriggerAt = next)
         dao(ctx).update(u)
+        Prefs.setNotificationsHidden(ctx, false)
         Notifier.show(ctx, u, alert = true)
         AlarmScheduler.cancel(ctx, id)
         if (next != null) AlarmScheduler.schedule(ctx, id, next)
+        syncAddNotification(ctx)
     }
 
     /**
@@ -116,6 +120,7 @@ object Engine {
         Notifier.cancel(ctx, id)
         dao(ctx).update(r.copy(active = false, doneAt = System.currentTimeMillis(), nextTriggerAt = null))
         scheduleCleanup(ctx)
+        syncAddNotification(ctx)
     }
 
     /** 刪除已完成滿 24 小時的提醒，並排下一次清除。 */
@@ -139,8 +144,10 @@ object Engine {
         val next = RuleCalculator.nextAll(rules, now, zone)
         val u = r.copy(active = true, doneAt = null, anchorAt = now, rules = RuleCodec.encode(rules), nextTriggerAt = next)
         dao(ctx).update(u)
+        Prefs.setNotificationsHidden(ctx, false)
         apply(ctx, u)
         scheduleCleanup(ctx)
+        syncAddNotification(ctx)
     }
 
     suspend fun delete(ctx: Context, id: Long) {
@@ -148,12 +155,13 @@ object Engine {
         Notifier.cancel(ctx, id)
         dao(ctx).delete(id)
         scheduleCleanup(ctx)
+        syncAddNotification(ctx)
     }
 
     /** Android 14+ 使用者仍可滑掉常駐通知：還沒完成就安靜地補回去。 */
     suspend fun onDismissed(ctx: Context, id: Long) {
         val r = dao(ctx).get(id) ?: return
-        if (r.active) Notifier.show(ctx, r, alert = false)
+        if (r.active && !Prefs.notificationsHidden(ctx)) Notifier.show(ctx, r, alert = false)
     }
 
     /**
@@ -182,6 +190,31 @@ object Engine {
             val u = if (next != due) r.copy(nextTriggerAt = next).also { dao(ctx).update(it) } else r
             apply(ctx, u)
         }
+            syncAddNotification(ctx)
+}
+
+    /** 「＋ 新增提醒」通知：至少有一則進行中提醒時顯示，否則移除。 */
+    suspend fun syncAddNotification(ctx: Context) {
+        val active = dao(ctx).countActive()
+        if (active == 0) {
+            // 沒有進行中提醒：移除「＋ 新增提醒」，並清掉隱藏狀態
+            Prefs.setNotificationsHidden(ctx, false)
+            Notifier.cancelAddNotification(ctx)
+            return
+        }
+        // 隱藏中就不顯示「＋ 新增提醒」，避免它單獨跳出來
+        if (Prefs.notificationsHidden(ctx)) Notifier.cancelAddNotification(ctx)
+        else Notifier.showAddNotification(ctx)
+    }
+
+    /**
+     * 「＋ 新增提醒」上的「關閉通知」：清除所有 SmartReminder 通知。
+     * 提醒、資料庫與排程鬧鐘都不動；之後排程時間到、或新增／編輯／重新啟用時會再顯示。
+     */
+    suspend fun hideAllNotifications(ctx: Context) {
+        Prefs.setNotificationsHidden(ctx, true)
+        for (r in dao(ctx).getActive()) Notifier.cancel(ctx, r.id)
+        Notifier.cancelAddNotification(ctx)
     }
 
     private fun apply(ctx: Context, r: Reminder) {
@@ -191,6 +224,6 @@ object Engine {
             return
         }
         r.nextTriggerAt?.let { AlarmScheduler.schedule(ctx, r.id, it) }
-        Notifier.show(ctx, r, alert = false)
+        if (Prefs.notificationsHidden(ctx)) Notifier.cancel(ctx, r.id) else Notifier.show(ctx, r, alert = false)
     }
 }

@@ -44,6 +44,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -58,6 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.github.toober77.smartreminder.alarm.Engine
@@ -160,7 +168,7 @@ private fun RuleListEditor(r: Reminder, exit: () -> Unit) {
             Text(r.title.ifBlank { "提醒" }, style = MaterialTheme.typography.titleMedium)
             if (rules.isEmpty()) {
                 Text(
-                    "沒有其他排程：通知會一直常駐，但不會自動重新提醒，直到你按「完成」。按「＋ 新增排程」可加入。",
+                    "無重新提醒排程：通知會一直常駐，但不會定時重新提醒，直到你按「完成」。按「＋ 新增排程」可加入。",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -175,7 +183,7 @@ private fun RuleListEditor(r: Reminder, exit: () -> Unit) {
 
             SectionCard("預覽") {
                 when {
-                    rules.isEmpty() -> Text("沒有其他排程，不會自動重新提醒。")
+                    rules.isEmpty() -> Text("無重新提醒排程，不會定時重新提醒。")
                     preview.isEmpty() -> Text("依目前設定沒有下一次提醒（可能已超過結束日期）。")
                     else -> preview.forEach { Text("• " + ScheduleText.dateTime(it, zone)) }
                 }
@@ -365,10 +373,16 @@ private fun RuleEditor(initial: ScheduleRule?, newType: RuleType, newId: Long, o
 
             if (type != RuleType.AT) {
                 SectionCard("星期") {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        (0..6).forEach { i ->
+                    // 由星期日開始：日、一、二、三、四、五、六。bit 仍是 bit0=週一 … bit6=週日，資料不變。
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        ScheduleText.WEEK_ORDER.forEach { i ->
                             val bit = 1 shl i
-                            FilterChip(selected = (weekdays and bit) != 0, onClick = { weekdays = weekdays xor bit }, label = { Text(ScheduleText.DAY_NAMES[i]) })
+                            DayToggle(
+                                label = ScheduleText.DAY_NAMES[i],
+                                selected = (weekdays and bit) != 0,
+                                onClick = { weekdays = weekdays xor bit },
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -427,4 +441,23 @@ private fun pickDate(ctx: Context, initial: LocalDate, onPick: (LocalDate) -> Un
     DatePickerDialog(ctx, { _, y, mo, d -> onPick(LocalDate.of(y, mo + 1, d)) }, initial.year, initial.monthValue - 1, initial.dayOfMonth)
         .apply { datePicker.minDate = System.currentTimeMillis() - 1000 }
         .show()
+}
+
+/** 小尺寸的星期切換鈕：等寬排在同一排，窄螢幕也不折行。 */
+@Composable
+private fun DayToggle(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val bg = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
+    val fg = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    val border = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.outline
+    Box(
+        modifier
+            .height(36.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(bg)
+            .border(1.dp, border, RoundedCornerShape(8.dp))
+            .toggleable(value = selected, role = Role.Checkbox, onValueChange = { onClick() }),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = fg, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelLarge)
+    }
 }

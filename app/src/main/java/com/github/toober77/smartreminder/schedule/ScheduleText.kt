@@ -20,9 +20,12 @@ object ScheduleText {
     }
 
     fun describeRules(rules: List<ScheduleRule>, zone: ZoneId): String =
-        if (rules.isEmpty()) "不自動重新提醒" else rules.joinToString("；") { describeRule(it, zone) }
+        if (rules.isEmpty()) "無重新提醒排程" else rules.joinToString("；") { describeRule(it, zone) }
 
     val DAY_NAMES = listOf("一", "二", "三", "四", "五", "六", "日")
+
+    /** 畫面顯示順序：日、一、二、三、四、五、六（值是 DAY_NAMES / bit 的索引）。 */
+    val WEEK_ORDER = listOf(6, 0, 1, 2, 3, 4, 5)
     private val dateTimeFmt = DateTimeFormatter.ofPattern("M/d (E) HH:mm", Locale.TAIWAN)
     private val shortFmt = DateTimeFormatter.ofPattern("M/d HH:mm", Locale.TAIWAN)
     private val dateFmt = DateTimeFormatter.ofPattern("yyyy/M/d (E)", Locale.TAIWAN)

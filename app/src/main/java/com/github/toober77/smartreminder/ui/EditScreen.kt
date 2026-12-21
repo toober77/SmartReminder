@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +51,7 @@ fun EditScreen(id: Long, nav: (Route) -> Unit, exit: () -> Unit) {
     var note by rememberSaveable(id) { mutableStateOf("") }
     var loaded by rememberSaveable(id) { mutableStateOf(id == 0L) }
     var saving by rememberSaveable(id) { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable(id) { mutableStateOf(false) }
 
     LaunchedEffect(id) {
         if (!loaded) {
@@ -70,7 +74,7 @@ fun EditScreen(id: Long, nav: (Route) -> Unit, exit: () -> Unit) {
         else if (seenLive && id != 0L) exit() // 提醒已被完成（刪除）
     }
     val rulesText: String? = when {
-        id == 0L -> "新提醒預設：單次，下一個整點提醒一次"
+        id == 0L -> "無重新提醒排程"
         live != null -> live!!.ruleList().let { if (it.isEmpty()) "沒有其他排程" else ScheduleText.describeRules(it, zone) }
         else -> null
     }
@@ -131,7 +135,34 @@ fun EditScreen(id: Long, nav: (Route) -> Unit, exit: () -> Unit) {
             OutlinedButton(onClick = { save { exit() } }, enabled = canSave, modifier = Modifier.fillMaxWidth()) {
                 Text("儲存")
             }
+            if (id != 0L && loaded) {
+                TextButton(
+                    onClick = { confirmDelete = true },
+                    enabled = !saving,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text("刪除提醒") }
+            }
         }
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("刪除提醒？") },
+            text = { Text("「" + title.ifBlank { "提醒" } + "」會被永久刪除，通知與排程也會一併移除。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    saving = true
+                    scope.launch {
+                        Engine.delete(app, id)
+                        exit()
+                    }
+                }) { Text("刪除") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } },
+        )
     }
 }
 

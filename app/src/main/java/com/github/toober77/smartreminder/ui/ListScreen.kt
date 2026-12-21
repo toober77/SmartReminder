@@ -201,6 +201,7 @@ private fun ReminderCard(
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 if (r.active) {
+                    TextButton(onClick = onDelete) { Text("刪除") }
                     TextButton(onClick = onSchedule) { Text("排程") }
                     TextButton(onClick = onEdit) { Text("編輯") }
                     FilledTonalButton(onClick = onDone) { Text("完成") }

@@ -63,7 +63,11 @@ open class MainActivity : ComponentActivity() {
     private fun handleIntent(i: Intent?) {
         val id = i?.getLongExtra(Nav.EXTRA_ID, -1L) ?: -1L
         route.value = when (i?.getStringExtra(Nav.EXTRA_ROUTE)) {
-            Nav.ROUTE_EDIT -> if (id > 0) Route.Edit(id) else Route.Home
+            Nav.ROUTE_EDIT -> when {
+                id > 0 -> Route.Edit(id)
+                id == 0L && fromNotification -> Route.Edit(0) // 「＋ 新增提醒」通知
+                else -> Route.Home
+            }
             Nav.ROUTE_SCHEDULE -> if (id > 0) Route.ScheduleEdit(id) else Route.Home
             else -> Route.Home
         }
