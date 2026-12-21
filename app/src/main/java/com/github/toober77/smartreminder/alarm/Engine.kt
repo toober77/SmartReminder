@@ -193,22 +193,21 @@ object Engine {
             syncAddNotification(ctx)
 }
 
-    /** 「＋ 新增提醒」通知：至少有一則進行中提醒時顯示，否則移除。 */
+    /** 「＋ 新增提醒」與群組摘要：至少有一則進行中提醒、且沒有被「關閉通知」隱藏時顯示，否則移除。 */
     suspend fun syncAddNotification(ctx: Context) {
         val active = dao(ctx).countActive()
         if (active == 0) {
-            // 沒有進行中提醒：移除「＋ 新增提醒」，並清掉隱藏狀態
+            // 沒有進行中提醒：移除群組通知，並清掉隱藏狀態
             Prefs.setNotificationsHidden(ctx, false)
-            Notifier.cancelAddNotification(ctx)
+            Notifier.syncGroupNotifications(ctx, 0, hidden = false)
             return
         }
-        // 隱藏中就不顯示「＋ 新增提醒」，避免它單獨跳出來
-        if (Prefs.notificationsHidden(ctx)) Notifier.cancelAddNotification(ctx)
-        else Notifier.showAddNotification(ctx)
+        // 隱藏中就不顯示，避免「＋ 新增提醒」或摘要單獨跳出來
+        Notifier.syncGroupNotifications(ctx, active, Prefs.notificationsHidden(ctx))
     }
 
     /**
-     * 「＋ 新增提醒」上的「關閉通知」：清除所有 SmartReminder 通知。
+     * 「＋ 新增提醒」上的「關閉通知」：清除所有 SmartReminder 通知（提醒、「＋ 新增提醒」、群組摘要）。
      * 提醒、資料庫與排程鬧鐘都不動；之後排程時間到、或新增／編輯／重新啟用時會再顯示。
      */
     suspend fun hideAllNotifications(ctx: Context) {

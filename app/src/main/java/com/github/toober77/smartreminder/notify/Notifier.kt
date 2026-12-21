@@ -94,6 +94,10 @@ object Notifier {
             .setDeleteIntent(broadcastPi(ctx, r.id, ActionReceiver.ACTION_DISMISSED))
             .addAction(0, "完成", broadcastPi(ctx, r.id, ActionReceiver.ACTION_DONE))
             .setSilent(!alert)
+            // v1.0.4：所有通知收進同一個群組；sortKey 以 "0_" 開頭，最新／剛響的排上面
+            .setGroup(GROUP_KEY)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setSortKey(reminderSortKey(r.lastAlertAt ?: r.createdAt))
         if (r.note.isNotBlank()) {
             b.setContentText(r.note)
             b.setStyle(NotificationCompat.BigTextStyle().bigText(r.note))
@@ -111,28 +115,55 @@ object Notifier {
         NotificationManagerCompat.from(ctx).cancel(id.toInt())
     }
 
-    /** 「＋ 新增提醒」常駐通知的固定 id（提醒的通知 id 是資料庫正整數，不會是 0）。 */
-    const val ADD_NOTIFICATION_ID = 0
-    const val CLOSE_ALL_REQUEST_CODE = -3
+    /** 所有智慧提醒通知（提醒、「＋ 新增提醒」、群組摘要）共用的群組鍵，收成同一個可收折群組。 */
+    const val GROUP_KEY = "com.github.toober77.smartreminder.GROUP_REMINDERS"
 
-    /** 至少有一則進行中提醒時，才顯示「＋ 新增提醒」通知。 */
+    /** 「＋ 新增提醒」常駐通知的固定 id。v1.0.3 用 0，v1.0.4 改用大整數，避免部分系統對 id 0 的異常。 */
+    const val ADD_NOTIFICATION_ID = Int.MAX_VALUE - 1
+    const val LEGACY_ADD_NOTIFICATION_ID = 0
+
+    /** 群組摘要通知的固定 id。 */
+    const val SUMMARY_NOTIFICATION_ID = Int.MAX_VALUE
+    const val CLOSE_ALL_REQUEST_CODE = -3
+    private const val SUMMARY_REQUEST_CODE = -4
+
+    /** 提醒通知的 sortKey：都以 "0_" 開頭；時間越新，數字越小，排在越上面。 */
+    fun reminderSortKey(time: Long): String =
+        "0_" + (Long.MAX_VALUE - time.coerceIn(0L, Long.MAX_VALUE)).toString().padStart(19, '0')
+
+    /** 「＋ 新增提醒」的 sortKey：'z' > '0'，所以一定排在所有提醒通知之後（群組最下面）。 */
+    const val ADD_SORT_KEY = "z_add"
+
+    /** 至少有一則進行中提醒、且使用者沒有按「關閉通知」時，才顯示「＋ 新增提醒」與群組摘要。 */
     fun shouldShowAddNotification(activeCount: Int, hidden: Boolean = false): Boolean = activeCount > 0 && !hidden
 
-    suspend fun syncAddNotification(ctx: Context, activeCount: Int) {
-        if (shouldShowAddNotification(activeCount)) showAddNotification(ctx) else cancelAddNotification(ctx)
+    /** 群組摘要與「＋ 新增提醒」使用同一個顯示條件，兩者永遠一起出現或一起消失。 */
+    fun shouldShowSummary(activeCount: Int, hidden: Boolean = false): Boolean = shouldShowAddNotification(activeCount, hidden)
+
+    fun summaryText(activeCount: Int): String = "共 $activeCount 項提醒"
+
+    /** 同步「＋ 新增提醒」與群組摘要通知，並清掉 v1.0.3 可能殘留的 id 0。 */
+    fun syncGroupNotifications(ctx: Context, activeCount: Int, hidden: Boolean) {
+        val nmc = NotificationManagerCompat.from(ctx)
+        nmc.cancel(LEGACY_ADD_NOTIFICATION_ID)
+        if (shouldShowAddNotification(activeCount, hidden)) {
+            showAddNotification(ctx)
+            showSummary(ctx, activeCount)
+        } else {
+            nmc.cancel(ADD_NOTIFICATION_ID)
+            nmc.cancel(SUMMARY_NOTIFICATION_ID)
+        }
     }
 
     /**
-     * 「＋ 新增提醒」：獨立的常駐通知。與提醒同一個高重要性 channel（不會被歸到 Android 11+ 的靜音區），
-     * 但靜默發出：不響、不震、不跳 heads-up；setLocalOnly 不推到手錶。原地更新，不影響提醒通知的重新提醒。
-     * 排序：when 設為 1（最早），在同一個 channel 內會排在所有提醒通知之後（最下面）。不使用群組。
+     * 「＋ 新增提醒」：群組內最下面的一列，常駐、靜默（不響、不震、不跳 heads-up），setLocalOnly 不推到手錶。
+     * 原地更新，不影響提醒通知的重新提醒。
      */
     @SuppressLint("MissingPermission")
     fun showAddNotification(ctx: Context) {
         val nmc = NotificationManagerCompat.from(ctx)
         if (!nmc.areNotificationsEnabled()) return
         ensureChannel(ctx)
-        val pi = addPi(ctx)
         val n = NotificationCompat.Builder(ctx, CHANNEL_ALERT)
             .setSmallIcon(R.drawable.ic_stat_reminder)
             .setContentTitle("＋ 新增提醒")
@@ -143,14 +174,51 @@ object Notifier {
             .setLocalOnly(true)
             .setShowWhen(false)
             .setWhen(1L)
+            .setGroup(GROUP_KEY)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setSortKey(ADD_SORT_KEY)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setContentIntent(pi)
+            .setContentIntent(addPi(ctx))
             .setDeleteIntent(addDismissedPi(ctx))
             .addAction(0, "關閉通知", closeAllPi(ctx))
             .build()
         try {
             nmc.notify(ADD_NOTIFICATION_ID, n)
+        } catch (e: SecurityException) {
+            // 通知權限被撤銷
+        }
+    }
+
+    /** 群組摘要：收折時看到的那一則「智慧提醒」。靜默、不推到手錶，點擊開啟 App 主清單。 */
+    @SuppressLint("MissingPermission")
+    fun showSummary(ctx: Context, activeCount: Int) {
+        val nmc = NotificationManagerCompat.from(ctx)
+        if (!nmc.areNotificationsEnabled()) return
+        ensureChannel(ctx)
+        val open = Intent(ctx, MainActivity::class.java)
+            .setAction("com.github.toober77.smartreminder.open.list")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val pi = PendingIntent.getActivity(ctx, SUMMARY_REQUEST_CODE, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val n = NotificationCompat.Builder(ctx, CHANNEL_ALERT)
+            .setSmallIcon(R.drawable.ic_stat_reminder)
+            .setContentTitle("智慧提醒")
+            .setContentText(summaryText(activeCount))
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setSilent(true)
+            .setOnlyAlertOnce(true)
+            .setLocalOnly(true)
+            .setShowWhen(false)
+            .setGroup(GROUP_KEY)
+            .setGroupSummary(true)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setContentIntent(pi)
+            .build()
+        try {
+            nmc.notify(SUMMARY_NOTIFICATION_ID, n)
         } catch (e: SecurityException) {
             // 通知權限被撤銷
         }
@@ -164,8 +232,12 @@ object Notifier {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
+    /** 取消「＋ 新增提醒」、群組摘要，以及 v1.0.3 殘留的 id 0。 */
     fun cancelAddNotification(ctx: Context) {
-        NotificationManagerCompat.from(ctx).cancel(ADD_NOTIFICATION_ID)
+        val nmc = NotificationManagerCompat.from(ctx)
+        nmc.cancel(ADD_NOTIFICATION_ID)
+        nmc.cancel(SUMMARY_NOTIFICATION_ID)
+        nmc.cancel(LEGACY_ADD_NOTIFICATION_ID)
     }
 
     /** 開啟空白的「新增提醒」編輯頁（NotificationEditActivity：獨立 task，儲存或返回直接離開 App）。requestCode -1 不會和提醒的正整數 id 衝突。 */

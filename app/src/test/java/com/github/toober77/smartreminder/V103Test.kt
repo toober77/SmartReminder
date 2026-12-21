@@ -43,7 +43,7 @@ class V103Test {
     }
 
     @Test fun addNotification_fixedIdDoesNotCollide() {
-        assertEquals(0, Notifier.ADD_NOTIFICATION_ID)
+        assertEquals(Int.MAX_VALUE - 1, Notifier.ADD_NOTIFICATION_ID)
     }
 
     @Test fun addNotification_hiddenWhenUserClosedAll() {

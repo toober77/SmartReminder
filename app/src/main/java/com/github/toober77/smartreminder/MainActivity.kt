@@ -57,7 +57,8 @@ open class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumeTick.intValue++
-        lifecycleScope.launch { Engine.purgeExpiredDone(applicationContext) }
+        // 回到前景時安靜地補回通知（alert = false 不重新響鈴），確保都收進同一個群組
+        lifecycleScope.launch { Engine.restoreAll(applicationContext) }
     }
 
     private fun handleIntent(i: Intent?) {
