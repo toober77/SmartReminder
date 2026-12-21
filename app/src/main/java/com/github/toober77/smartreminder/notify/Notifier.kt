@@ -118,12 +118,14 @@ object Notifier {
     /** 所有智慧提醒通知（提醒、「＋ 新增提醒」、群組摘要）共用的群組鍵，收成同一個可收折群組。 */
     const val GROUP_KEY = "com.github.toober77.smartreminder.GROUP_REMINDERS"
 
-    /** 「＋ 新增提醒」常駐通知的固定 id。v1.0.3 用 0，v1.0.4 改用大整數，避免部分系統對 id 0 的異常。 */
-    const val ADD_NOTIFICATION_ID = Int.MAX_VALUE - 1
-    const val LEGACY_ADD_NOTIFICATION_ID = 0
+    /** 「＋ 新增提醒」常駐通知的固定 id（v1.0.5 起）。 */
+    const val ADD_NOTIFICATION_ID = 900_001
 
-    /** 群組摘要通知的固定 id。 */
-    const val SUMMARY_NOTIFICATION_ID = Int.MAX_VALUE
+    /** 群組摘要通知的固定 id（v1.0.5 起）。 */
+    const val SUMMARY_NOTIFICATION_ID = 900_000
+
+    /** 舊版殘留的固定 id：v1.0.3 的「＋ 新增提醒」= 0；v1.0.4 的「＋ 新增提醒」= Int.MAX_VALUE - 1、摘要 = Int.MAX_VALUE。 */
+    val LEGACY_IDS = intArrayOf(0, Int.MAX_VALUE - 1, Int.MAX_VALUE)
     const val CLOSE_ALL_REQUEST_CODE = -3
     private const val SUMMARY_REQUEST_CODE = -4
 
@@ -142,16 +144,60 @@ object Notifier {
 
     fun summaryText(activeCount: Int): String = "共 $activeCount 項提醒"
 
-    /** 同步「＋ 新增提醒」與群組摘要通知，並清掉 v1.0.3 可能殘留的 id 0。 */
-    fun syncGroupNotifications(ctx: Context, activeCount: Int, hidden: Boolean) {
+    /** 目前通知列上本 App 的通知（id → StatusBarNotification）。 */
+    fun activeById(ctx: Context): Map<Int, android.service.notification.StatusBarNotification> =
+        try {
+            ctx.getSystemService(NotificationManager::class.java).activeNotifications
+                .filter { it.tag == null }
+                .associateBy { it.id }
+        } catch (e: Exception) {
+            emptyMap()
+        }
+
+    /** 只在通知列上真的看得到舊版殘留 id 時才取消它們。 */
+    fun cancelLegacyIfPresent(ctx: Context, active: Map<Int, android.service.notification.StatusBarNotification> = activeById(ctx)) {
         val nmc = NotificationManagerCompat.from(ctx)
-        nmc.cancel(LEGACY_ADD_NOTIFICATION_ID)
-        if (shouldShowAddNotification(activeCount, hidden)) {
-            showAddNotification(ctx)
+        for (id in LEGACY_IDS) if (active.containsKey(id)) nmc.cancel(id)
+    }
+
+    /**
+     * 同步「＋ 新增提醒」與群組摘要通知。
+     * @param skipUpToDate true（補回通知時）：已經正確顯示的就不重貼，避免撞到系統每秒通知上限。
+     * @param pace 每貼一則通知前呼叫（用來節流）。
+     */
+    suspend fun syncGroupNotifications(
+        ctx: Context,
+        activeCount: Int,
+        hidden: Boolean,
+        skipUpToDate: Boolean = false,
+        pace: suspend () -> Unit = {},
+    ) {
+        val nmc = NotificationManagerCompat.from(ctx)
+        val active = activeById(ctx)
+        cancelLegacyIfPresent(ctx, active)
+        if (!shouldShowAddNotification(activeCount, hidden)) {
+            if (active.containsKey(SUMMARY_NOTIFICATION_ID)) nmc.cancel(SUMMARY_NOTIFICATION_ID)
+            if (active.containsKey(ADD_NOTIFICATION_ID)) nmc.cancel(ADD_NOTIFICATION_ID)
+            if (!skipUpToDate) {
+                // 一般同步維持原本行為：直接取消
+                nmc.cancel(SUMMARY_NOTIFICATION_ID)
+                nmc.cancel(ADD_NOTIFICATION_ID)
+            }
+            return
+        }
+        // 先貼群組摘要、再貼「＋ 新增提醒」，確保這兩則不會排在一大串提醒之後被丟掉
+        val summary = active[SUMMARY_NOTIFICATION_ID]
+        if (!(skipUpToDate && NotificationSyncPolicy.summaryUpToDate(
+                summary != null, summary?.notification?.group, summary?.notification?.extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString(), summaryText(activeCount),
+            ))
+        ) {
+            pace()
             showSummary(ctx, activeCount)
-        } else {
-            nmc.cancel(ADD_NOTIFICATION_ID)
-            nmc.cancel(SUMMARY_NOTIFICATION_ID)
+        }
+        val add = active[ADD_NOTIFICATION_ID]
+        if (!(skipUpToDate && NotificationSyncPolicy.addUpToDate(add != null, add?.notification?.group))) {
+            pace()
+            showAddNotification(ctx)
         }
     }
 
@@ -232,12 +278,12 @@ object Notifier {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    /** 取消「＋ 新增提醒」、群組摘要，以及 v1.0.3 殘留的 id 0。 */
+    /** 取消「＋ 新增提醒」與群組摘要，以及通知列上看得到的舊版殘留 id。 */
     fun cancelAddNotification(ctx: Context) {
         val nmc = NotificationManagerCompat.from(ctx)
         nmc.cancel(ADD_NOTIFICATION_ID)
         nmc.cancel(SUMMARY_NOTIFICATION_ID)
-        nmc.cancel(LEGACY_ADD_NOTIFICATION_ID)
+        cancelLegacyIfPresent(ctx)
     }
 
     /** 開啟空白的「新增提醒」編輯頁（NotificationEditActivity：獨立 task，儲存或返回直接離開 App）。requestCode -1 不會和提醒的正整數 id 衝突。 */

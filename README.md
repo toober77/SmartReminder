@@ -4,7 +4,7 @@ Android App：把提醒**常駐在通知列**，可隨時編輯內容、依彈�
 
 ## 下載
 
-最新版 APK（v1.0.4，已簽章）：<https://github.com/toober77/SmartReminder/releases/download/v1.0.4/SmartReminder-v1.0.4.apk>
+最新版 APK（v1.0.5，已簽章）：<https://github.com/toober77/SmartReminder/releases/download/v1.0.5/SmartReminder-v1.0.5.apk>
 
 下載後在手機上開啟安裝（需允許「安裝不明來源的應用程式」）。
 

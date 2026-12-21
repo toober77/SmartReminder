@@ -1,5 +1,6 @@
 package com.github.toober77.smartreminder
 
+import com.github.toober77.smartreminder.notify.NotificationSyncPolicy
 import com.github.toober77.smartreminder.notify.Notifier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,9 +42,9 @@ class V104Test {
         assertNotEquals(0, add)
         assertNotEquals(0, summary)
         assertNotEquals(add, summary)
-        assertEquals(0, Notifier.LEGACY_ADD_NOTIFICATION_ID)
+        assertTrue(Notifier.LEGACY_IDS.contains(0))
         // 提醒的通知 id 是資料庫自動遞增的正整數，遠小於這兩個固定 id
-        assertTrue(add > 1_000_000 && summary > 1_000_000)
+        assertTrue(add > NotificationSyncPolicy.MAX_REMINDER_ID && summary > NotificationSyncPolicy.MAX_REMINDER_ID)
     }
 
     @Test fun summary_syncsWithAddNotification() {

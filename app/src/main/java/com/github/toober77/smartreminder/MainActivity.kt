@@ -39,7 +39,7 @@ open class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (savedInstanceState == null) {
             handleIntent(intent)
-            lifecycleScope.launch { Engine.restoreAll(applicationContext) }
+            // v1.0.5：冷啟動後的 onResume() 會補回通知，這裡不再重複呼叫，避免短時間內連貼兩輪通知被系統限流丟掉
         }
         setContent {
             SmartReminderTheme {
