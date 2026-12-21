@@ -12,29 +12,6 @@ import kotlinx.coroutines.launch
 class ActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext
-        if (intent.action == ACTION_ADD_DISMISSED) {
-            // 「＋ 新增提醒」被滑掉（Android 14+）：還有進行中提醒就安靜地補回去
-            val p = goAsync()
-            CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    Engine.syncAddNotification(app)
-                } finally {
-                    p.finish()
-                }
-            }
-            return
-        }
-        if (intent.action == ACTION_CLOSE_ALL) {
-            val p = goAsync()
-            CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    Engine.hideAllNotifications(app)
-                } finally {
-                    p.finish()
-                }
-            }
-            return
-        }
         if (intent.action == ACTION_CLEANUP) {
             val p = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
@@ -67,7 +44,5 @@ class ActionReceiver : BroadcastReceiver() {
         const val ACTION_DONE = "com.github.toober77.smartreminder.action.DONE"
         const val ACTION_DISMISSED = "com.github.toober77.smartreminder.action.DISMISSED"
         const val ACTION_CLEANUP = "com.github.toober77.smartreminder.action.CLEANUP"
-        const val ACTION_ADD_DISMISSED = "com.github.toober77.smartreminder.action.ADD_DISMISSED"
-        const val ACTION_CLOSE_ALL = "com.github.toober77.smartreminder.action.CLOSE_ALL"
     }
 }

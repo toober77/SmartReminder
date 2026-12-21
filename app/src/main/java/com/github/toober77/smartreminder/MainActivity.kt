@@ -57,18 +57,14 @@ open class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumeTick.intValue++
-        // 回到前景時安靜地補回通知（alert = false 不重新響鈴），確保都收進同一個群組
+        // 回到前景時安靜地補回通知（alert = false 不重新響鈴），確保通知都在
         lifecycleScope.launch { Engine.restoreAll(applicationContext) }
     }
 
     private fun handleIntent(i: Intent?) {
         val id = i?.getLongExtra(Nav.EXTRA_ID, -1L) ?: -1L
         route.value = when (i?.getStringExtra(Nav.EXTRA_ROUTE)) {
-            Nav.ROUTE_EDIT -> when {
-                id > 0 -> Route.Edit(id)
-                id == 0L && fromNotification -> Route.Edit(0) // 「＋ 新增提醒」通知
-                else -> Route.Home
-            }
+            Nav.ROUTE_EDIT -> if (id > 0) Route.Edit(id) else Route.Home
             Nav.ROUTE_SCHEDULE -> if (id > 0) Route.ScheduleEdit(id) else Route.Home
             else -> Route.Home
         }

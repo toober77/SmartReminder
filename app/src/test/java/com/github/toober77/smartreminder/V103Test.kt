@@ -35,25 +35,4 @@ class V103Test {
     @Test fun emptyRulesDescribedAsNoSchedule() {
         assertEquals("無重新提醒排程", ScheduleText.describeRules(emptyList(), java.time.ZoneId.of("Asia/Taipei")))
     }
-
-    @Test fun addNotification_onlyWhenActiveRemindersExist() {
-        assertFalse(Notifier.shouldShowAddNotification(0))
-        assertTrue(Notifier.shouldShowAddNotification(1))
-        assertTrue(Notifier.shouldShowAddNotification(3))
-    }
-
-    @Test fun addNotification_fixedIdDoesNotCollide() {
-        assertEquals(900_001, Notifier.ADD_NOTIFICATION_ID)
-    }
-
-    @Test fun addNotification_hiddenWhenUserClosedAll() {
-        assertFalse(Notifier.shouldShowAddNotification(2, hidden = true))
-        assertTrue(Notifier.shouldShowAddNotification(2, hidden = false))
-        assertFalse(Notifier.shouldShowAddNotification(0, hidden = false))
-    }
-
-    @Test fun closeAll_requestCodeDoesNotCollide() {
-        // -1 新增、-2 已完成清理鬧鐘、-3 關閉通知；提醒使用正整數 id
-        assertEquals(-3, Notifier.CLOSE_ALL_REQUEST_CODE)
-    }
 }
