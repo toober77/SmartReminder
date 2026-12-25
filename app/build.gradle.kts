@@ -39,6 +39,18 @@ android {
         }
     }
 
+    // 發行管道：github（含 GitHub Releases 自我更新）與 play（Google Play，不含自我更新）。
+    // 兩者套件名相同，都是 com.github.toober77.smartreminder（不加 applicationIdSuffix）。
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("github") {
+            dimension = "distribution"
+        }
+        create("play") {
+            dimension = "distribution"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true

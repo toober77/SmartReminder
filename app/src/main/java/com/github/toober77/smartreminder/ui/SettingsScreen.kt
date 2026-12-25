@@ -110,7 +110,7 @@ fun SettingsScreen(nav: (Route) -> Unit, resumeTick: Int) {
                 }
             }
 
-            UpdateSection(resumeTick)
+            UpdateFeature.SettingsSection(resumeTick)
 
             Text(
                 "版本 " + BuildConfig.VERSION_NAME,

@@ -68,10 +68,21 @@ App 主畫面若有權限沒開，頂端會出現紅色提示，點「前往設�
 需求：JDK 17、Android SDK（compileSdk / targetSdk 35），minSdk 26（Android 8.0）。
 
 ```bash
-./gradlew test               # 單元測試（排程計算）
-./gradlew assembleDebug      # 除錯版 APK
-./gradlew assembleRelease    # 發行版 APK（有簽章設定時才會簽章）
+./gradlew test                                          # 所有變體的單元測試
+./gradlew testGithubDebugUnitTest testPlayDebugUnitTest  # 分別跑 github / play 的單元測試
+./gradlew assembleGithubDebug assemblePlayDebug         # 除錯版 APK
+./gradlew assembleGithubRelease                         # GitHub Release 用的發行版 APK（有簽章設定時才會簽章）
+./gradlew bundlePlayRelease                             # Google Play 用的發行版 AAB（有簽章設定時才會簽章）
 ```
+
+### 兩個發行變體（productFlavors）
+
+| 變體 | 用途 | 差異 |
+| --- | --- | --- |
+| `github` | GitHub Releases 側載 | 含不打擾的 GitHub Releases 檢查更新、下載並安裝 APK；有 `INTERNET`、`REQUEST_INSTALL_PACKAGES` 權限與更新用 `FileProvider` |
+| `play` | Google Play | 不含任何自我更新程式與更新介面（沒有小紅點、「檢查更新」區塊），也沒有上述兩個權限與 `FileProvider`；更新交給 Play 商店 |
+
+兩個變體的套件名相同，都是 `com.github.toober77.smartreminder`。
 
 技術：Kotlin、Jetpack Compose + Material 3、Room、AlarmManager、TileService。
 

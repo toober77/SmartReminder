@@ -2,7 +2,6 @@ package com.github.toober77.smartreminder.update
 
 import android.content.Context
 import com.github.toober77.smartreminder.BuildConfig
-import com.github.toober77.smartreminder.alarm.Prefs
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -115,10 +114,10 @@ object UpdateChecker {
     fun autoCheck(ctx: Context) {
         synchronized(lock) {
             val now = System.currentTimeMillis()
-            if (!shouldAutoCheck(Prefs.lastAutoUpdateCheck(ctx), now)) return
-            Prefs.setLastAutoUpdateCheck(ctx, now)
+            if (!shouldAutoCheck(UpdatePrefs.lastAutoCheck(ctx), now)) return
+            UpdatePrefs.setLastAutoCheck(ctx, now)
             try {
-                Prefs.cacheRelease(ctx, fetchLatest(), now)
+                UpdatePrefs.cache(ctx, fetchLatest(), now)
             } catch (e: Exception) {
                 // 安靜略過
             }
@@ -128,11 +127,11 @@ object UpdateChecker {
     /** 手動檢查（不受每天一次限制）。失敗丟出例外，由設定頁顯示錯誤。 */
     fun manualCheck(ctx: Context): ReleaseInfo {
         val r = fetchLatest()
-        Prefs.cacheRelease(ctx, r, System.currentTimeMillis())
+        UpdatePrefs.cache(ctx, r, System.currentTimeMillis())
         return r
     }
 
-    fun cached(ctx: Context): ReleaseInfo? = Prefs.cachedRelease(ctx)
+    fun cached(ctx: Context): ReleaseInfo? = UpdatePrefs.cached(ctx)
 
     fun hasUpdate(ctx: Context): Boolean = isNewer(cached(ctx)?.tag, BuildConfig.VERSION_NAME)
 
@@ -202,5 +201,27 @@ object UpdateChecker {
         } finally {
             try { conn?.disconnect() } catch (_: Throwable) {}
         }
+    }
+}
+
+/** 更新資訊快取（沿用 settings 檔與 v1.0.8 的鍵名，升級後保留已查到的資訊）。只存在於 github 發行版。 */
+internal object UpdatePrefs {
+    private fun p(ctx: Context) = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    fun lastAutoCheck(ctx: Context): Long = p(ctx).getLong("update_last_auto_check", 0L)
+    fun setLastAutoCheck(ctx: Context, t: Long) = p(ctx).edit().putLong("update_last_auto_check", t).apply()
+
+    fun cached(ctx: Context): ReleaseInfo? {
+        val tag = p(ctx).getString("update_latest_tag", null) ?: return null
+        return ReleaseInfo(tag, p(ctx).getString("update_apk_url", null), p(ctx).getString("update_page_url", null))
+    }
+
+    fun cache(ctx: Context, r: ReleaseInfo, checkedAt: Long) {
+        p(ctx).edit()
+            .putString("update_latest_tag", r.tag)
+            .putString("update_apk_url", r.apkUrl)
+            .putString("update_page_url", r.pageUrl)
+            .putLong("update_cached_at", checkedAt)
+            .apply()
     }
 }

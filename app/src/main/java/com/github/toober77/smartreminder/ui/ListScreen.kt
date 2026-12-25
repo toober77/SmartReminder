@@ -13,10 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
@@ -31,7 +28,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,10 +45,7 @@ import com.github.toober77.smartreminder.data.Reminder
 import com.github.toober77.smartreminder.data.ruleList
 import com.github.toober77.smartreminder.schedule.DoneRetention
 import com.github.toober77.smartreminder.schedule.ScheduleText
-import com.github.toober77.smartreminder.update.UpdateChecker
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.time.ZoneId
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -66,23 +59,14 @@ fun ListScreen(nav: (Route) -> Unit, resumeTick: Int) {
     val status = remember(resumeTick) { Permissions.status(ctx) }
     val zone = remember { ZoneId.systemDefault() }
     var confirmDelete by remember { mutableStateOf<Reminder?>(null) }
-    var hasUpdate by remember { mutableStateOf(UpdateChecker.hasUpdate(ctx)) }
-    // 背景靜默自動檢查（每天最多一次；失敗安靜略過）。只有主畫面會做，通知／捷徑開啟的畫面不會。
-    LaunchedEffect(resumeTick) {
-        withContext(Dispatchers.IO) { UpdateChecker.autoCheck(app) }
-        hasUpdate = UpdateChecker.hasUpdate(app)
-    }
-
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("智慧提醒") },
                 actions = {
                     IconButton(onClick = { nav(Route.Settings) }) {
-                        // v1.0.8：有新版本時只在設定圖示上顯示低調小紅點
-                        BadgedBox(badge = { if (hasUpdate) Badge() }) {
-                            Icon(Icons.Filled.Settings, contentDescription = if (hasUpdate) "設定與權限（有新版本）" else "設定與權限")
-                        }
+                        // github 版：有新版本時顯示小紅點；play 版：只有設定圖示
+                        UpdateFeature.SettingsIcon(resumeTick)
                     }
                 },
             )
