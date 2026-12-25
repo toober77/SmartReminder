@@ -110,6 +110,8 @@ fun SettingsScreen(nav: (Route) -> Unit, resumeTick: Int) {
                 }
             }
 
+            UpdateSection(resumeTick)
+
             Text(
                 "版本 " + BuildConfig.VERSION_NAME,
                 style = MaterialTheme.typography.bodySmall,
