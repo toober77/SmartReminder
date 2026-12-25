@@ -31,6 +31,8 @@ import kotlinx.coroutines.launch
 open class MainActivity : ComponentActivity() {
     /** 從通知開啟時為 true：儲存或返回就直接離開 App，不回到列表。 */
     protected open val fromNotification = false
+    /** 系統捷徑開啟時為 true：一律顯示空白的新增提醒頁，忽略 intent 內的路由與 id。 */
+    protected open val forceNewReminder = false
     private val route = mutableStateOf<Route>(Route.Home)
     private val resumeTick = mutableIntStateOf(0)
 
@@ -62,6 +64,10 @@ open class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(i: Intent?) {
+        if (forceNewReminder) {
+            route.value = Route.Edit(ShortcutIntents.shortcutRoute())
+            return
+        }
         val id = i?.getLongExtra(Nav.EXTRA_ID, -1L) ?: -1L
         route.value = when (i?.getStringExtra(Nav.EXTRA_ROUTE)) {
             Nav.ROUTE_EDIT -> if (id > 0) Route.Edit(id) else Route.Home

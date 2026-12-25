@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">智慧提醒</string>
     <string name="tile_label">智慧提醒</string>
+    <string name="shortcut_add_label">新增提醒</string>
 </resources>

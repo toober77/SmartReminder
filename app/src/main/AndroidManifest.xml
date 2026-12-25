@@ -35,6 +35,27 @@
             android:taskAffinity="com.github.toober77.smartreminder.notification"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- v1.0.7：傳統捷徑（ACTION_CREATE_SHORTCUT），QuickMenu 的「傳統捷徑」會列出它 -->
+        <activity
+            android:name=".CreateShortcutActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/shortcut_add_label"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.CREATE_SHORTCUT" />
+            </intent-filter>
+        </activity>
+
+        <!-- 捷徑實際開啟的空白新增提醒頁：只開新增頁，不接受其他路由 -->
+        <activity
+            android:name=".AddReminderShortcutActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.github.toober77.smartreminder.shortcut"
+            android:windowSoftInputMode="adjustResize" />
+
         <receiver
             android:name=".alarm.ActionReceiver"
             android:exported="false" />
