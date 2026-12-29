@@ -23,8 +23,8 @@ android {
         applicationId = "com.github.toober77.smartreminder"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.0.8"
+        versionCode = 10
+        versionName = "1.0.9"
     }
 
     signingConfigs {
@@ -93,5 +93,20 @@ dependencies {
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
     testImplementation(libs.junit)
+    // 共用更新 lib AppUpdater：github 版查 GitHub Releases 並下載安裝；play 版用 Play 應用程式內更新
+    "githubImplementation"(project(":updater-github"))
+    "playImplementation"(project(":updater-play"))
     debugImplementation(libs.compose.ui.tooling)
+}
+
+// 便利指令：APK 給 GitHub Release、AAB 給 Google Play
+tasks.register("releaseGithub") {
+    group = "build"
+    description = "建置 GitHub 版 APK"
+    dependsOn("assembleGithubRelease")
+}
+tasks.register("releasePlay") {
+    group = "build"
+    description = "建置 Play 版 AAB"
+    dependsOn("bundlePlayRelease")
 }

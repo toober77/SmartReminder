@@ -3,4 +3,6 @@
     <string name="app_name">智慧提醒</string>
     <string name="tile_label">智慧提醒</string>
     <string name="shortcut_add_label">新增提醒</string>
+    <!-- v1.0.9 更新說明（與 GitHub Release 說明相同） -->
+    <string name="release_notes">• 新增更新說明：更新後第一次從桌面圖示開啟時顯示一次，也可在設定頁按「查看更新說明」隨時查看\n• 檢查更新改用共用元件，下載進度和安裝引導更穩定</string>
 </resources>

@@ -48,6 +48,12 @@ open class MainActivity : ComponentActivity() {
                 AppRoot(route.value, { route.value = it }, resumeTick.intValue, fromNotification) { finishAndRemoveTask() }
             }
         }
+        // v1.0.9：更新說明。只在 MainActivity 本身（從桌面圖示開啟）呼叫；
+        // 從通知開啟的 NotificationEditActivity、捷徑開啟的 AddReminderShortcutActivity 是子類別，不顯示。
+        // lib 另外只在 ACTION_MAIN + CATEGORY_LAUNCHER 且更新後第一次開啟時才顯示。
+        if (javaClass == MainActivity::class.java) {
+            com.github.toober77.appupdater.ReleaseNotes.showIfLaunchedFromLauncher(this, savedInstanceState, R.string.release_notes)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

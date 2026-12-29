@@ -4,7 +4,7 @@ Android App：把提醒**常駐在通知列**，可隨時編輯內容、依彈�
 
 ## 下載
 
-最新版 APK（v1.0.8，已簽章）：<https://github.com/toober77/SmartReminder/releases/download/v1.0.8/SmartReminder-v1.0.8.apk>
+最新版 APK（v1.0.9，已簽章）：<https://github.com/toober77/SmartReminder/releases/download/v1.0.9/SmartReminder-v1.0.9.apk>
 
 下載後在手機上開啟安裝（需允許「安裝不明來源的應用程式」）。
 
@@ -30,7 +30,8 @@ Android App：把提醒**常駐在通知列**，可隨時編輯內容、依彈�
 - **開機／App 更新後自動恢復**通知與排程；改時間或時區也會重新計算。關機期間錯過的提醒，開機後會立刻補提醒一次。
 - **快速設定磚「智慧提醒」**：點一下打開提醒列表並收起通知欄，磚上顯示進行中的提醒數量。
 - **系統捷徑「新增提醒」（v1.0.7）**：提供傳統捷徑（`ACTION_CREATE_SHORTCUT`），QuickMenu 的「傳統捷徑」清單裡會出現「新增提醒（智慧提醒）」。點捷徑會直接開啟空白的「新增提醒」編輯頁（不帶預設排程）；儲存或按返回會直接離開 App，回到原本正在做的事，不會停在提醒列表。
-- **檢查更新（v1.0.8，不打擾）**：開啟主畫面或「設定與權限」頁時，會在背景靜默查詢 GitHub 最新 release，每天最多一次；失敗或沒網路時安靜略過。不會自動跳出更新視窗，也不會在從通知、捷徑開啟或背景排程時檢查。有新版本時，只在主畫面右上角的設定圖示上顯示小紅點。「設定與權限」頁的「檢查更新」區塊會顯示目前版本與最新版狀態，可以手動「檢查更新」；有新版時按「下載並安裝 vX.Y.Z」才會下載（顯示進度），下載完喚起系統安裝畫面。若尚未允許安裝未知應用程式，會引導前往系統設定開啟，已下載的 APK 會保留，回來後按「安裝 vX.Y.Z」即可，不必重新下載。
+- **檢查更新（不打擾）**：使用共用元件 AppUpdater。開啟主畫面或「設定與權限」頁時，會安靜地查詢是否有新版本，每天最多一次；失敗或沒網路時安靜略過。不會自動跳出更新視窗，也不會在從通知、捷徑開啟或背景排程時檢查。有新版本時，只在主畫面右上角的設定圖示上顯示小紅點。「設定與權限」頁有「檢查更新」按鈕，點了才顯示更新視窗；GitHub 版可在視窗中下載並安裝新版 APK（顯示進度，必要時引導允許安裝未知應用程式），Play 版則使用 Google Play 的應用程式內更新。
+- **更新說明（v1.0.9）**：更新後第一次從桌面圖示開啟 App 時，會顯示一次這一版的更新說明；從通知或捷徑開啟時不會顯示。也可以在「設定與權限」頁按「查看更新說明」隨時查看。
 
 ## 加入快速設定磚
 
@@ -45,8 +46,8 @@ Android 13 以上也可以在 App 的「設定與權限」頁按「一鍵加入�
 | 權限 | 用途 |
 | --- | --- |
 | 通知（`POST_NOTIFICATIONS`，Android 13+ 首次開啟會詢問） | 顯示常駐提醒通知 |
-| 網路（`INTERNET`） | 向 GitHub 查詢最新版本並下載更新 APK |
-| 安裝未知應用程式（`REQUEST_INSTALL_PACKAGES`） | 在 App 內下載新版 APK 後喚起系統安裝畫面；只有使用者主動按下載並安裝時才會用到 |
+| 網路（`INTERNET`，只有 GitHub 版） | 由共用更新元件 AppUpdater 帶入，向 GitHub 查詢最新版本並下載更新 APK |
+| 安裝未知應用程式（`REQUEST_INSTALL_PACKAGES`） | 只有 GitHub 版有，由共用更新元件 AppUpdater 帶入；在 App 內下載新版 APK 後喚起系統安裝畫面，只有使用者主動按下載並安裝時才會用到。Play 版沒有這個權限 |
 | 精準鬧鐘（`SCHEDULE_EXACT_ALARM` / `USE_EXACT_ALARM`） | 讓重新提醒準時觸發；若系統未授權，App 內「設定與權限」可直接跳到系統設定開啟 |
 | 開機完成（`RECEIVE_BOOT_COMPLETED`） | 開機後恢復通知與排程 |
 | 震動（`VIBRATE`） | 提醒時震動 |
@@ -67,20 +68,22 @@ App 主畫面若有權限沒開，頂端會出現紅色提示，點「前往設�
 
 需求：JDK 17、Android SDK（compileSdk / targetSdk 35），minSdk 26（Android 8.0）。
 
+本專案以 git submodule 引用共用更新元件 AppUpdater，下載時請加上 `--recursive`：`git clone --recursive https://github.com/toober77/SmartReminder.git`；已經下載好的 repo 請執行 `git submodule update --init`。
+
 ```bash
 ./gradlew test                                          # 所有變體的單元測試
 ./gradlew testGithubDebugUnitTest testPlayDebugUnitTest  # 分別跑 github / play 的單元測試
 ./gradlew assembleGithubDebug assemblePlayDebug         # 除錯版 APK
-./gradlew assembleGithubRelease                         # GitHub Release 用的發行版 APK（有簽章設定時才會簽章）
-./gradlew bundlePlayRelease                             # Google Play 用的發行版 AAB（有簽章設定時才會簽章）
+./gradlew releaseGithub                                 # GitHub Release 用的發行版 APK（等同 assembleGithubRelease；有簽章設定時才會簽章）
+./gradlew releasePlay                                   # Google Play 用的發行版 AAB（等同 bundlePlayRelease；有簽章設定時才會簽章）
 ```
 
 ### 兩個發行變體（productFlavors）
 
 | 變體 | 用途 | 差異 |
 | --- | --- | --- |
-| `github` | GitHub Releases 側載 | 含不打擾的 GitHub Releases 檢查更新、下載並安裝 APK；有 `INTERNET`、`REQUEST_INSTALL_PACKAGES` 權限與更新用 `FileProvider` |
-| `play` | Google Play | 不含任何自我更新程式與更新介面（沒有小紅點、「檢查更新」區塊），也沒有上述兩個權限與 `FileProvider`；更新交給 Play 商店 |
+| `github` | GitHub Releases 側載 | 使用 AppUpdater 的 GitHub 實作：檢查 GitHub Releases、下載並安裝 APK；`INTERNET`、`REQUEST_INSTALL_PACKAGES` 權限與更新用 `FileProvider` 由 lib 帶入 |
+| `play` | Google Play | 使用 AppUpdater 的 Play 實作：Google Play 應用程式內更新，無法使用時改開 Play 商店頁；不含 APK 下載與 `REQUEST_INSTALL_PACKAGES` |
 
 兩個變體的套件名相同，都是 `com.github.toober77.smartreminder`。
 

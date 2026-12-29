@@ -14,3 +14,9 @@ dependencyResolutionManagement {
 }
 rootProject.name = "SmartReminder"
 include(":app")
+
+// 共用更新 lib AppUpdater（git submodule）
+include(":updater-core", ":updater-github", ":updater-play")
+project(":updater-core").projectDir = file("AppUpdater/updater-core")
+project(":updater-github").projectDir = file("AppUpdater/updater-github")
+project(":updater-play").projectDir = file("AppUpdater/updater-play")
