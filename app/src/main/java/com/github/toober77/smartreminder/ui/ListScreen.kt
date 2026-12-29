@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -39,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.github.toober77.appupdater.compose.UpdateIconButton
 import com.github.toober77.smartreminder.alarm.Engine
 import com.github.toober77.smartreminder.data.AppDatabase
 import com.github.toober77.smartreminder.data.Reminder
@@ -65,9 +67,10 @@ fun ListScreen(nav: (Route) -> Unit, resumeTick: Int) {
                 title = { Text("智慧提醒") },
                 actions = {
                     IconButton(onClick = { nav(Route.Settings) }) {
-                        // github 版：有新版本時顯示小紅點；play 版：只有設定圖示
-                        UpdateFeature.SettingsIcon(resumeTick)
+                        Icon(Icons.Filled.Settings, contentDescription = "設定與權限")
                     }
+                    // v1.0.10：AppUpdater 的更新入口（system_update 圖示，有新版時右上角小紅點），點擊開啟更新視窗
+                    UpdateIconButton()
                 },
             )
         },

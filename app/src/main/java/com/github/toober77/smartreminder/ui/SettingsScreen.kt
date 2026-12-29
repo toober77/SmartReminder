@@ -30,9 +30,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import com.github.toober77.smartreminder.BuildConfig
+import com.github.toober77.appupdater.compose.AboutUpdateSection
+import com.github.toober77.smartreminder.R
 import com.github.toober77.smartreminder.alarm.Engine
 import com.github.toober77.smartreminder.alarm.Prefs
 import kotlinx.coroutines.launch
@@ -110,13 +112,8 @@ fun SettingsScreen(nav: (Route) -> Unit, resumeTick: Int) {
                 }
             }
 
-            UpdateFeature.SettingsSection(resumeTick)
-
-            Text(
-                "版本 " + BuildConfig.VERSION_NAME,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            // v1.0.10：設定頁最下方放 AppUpdater 的「關於與更新」（檢查更新、github 版另有 GitHub 頁面）
+            AboutUpdateSection(releaseNotes = stringResource(R.string.release_notes))
         }
     }
 }
