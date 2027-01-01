@@ -19,8 +19,8 @@ android {
     defaultConfig {
         applicationId = "com.github.toober77.smartreminder"
         minSdk = 26
-        versionCode = 11
-        versionName = "1.0.10"
+        versionCode = 12
+        versionName = "1.0.11"
     }
 
     buildTypes {
@@ -66,7 +66,7 @@ dependencies {
     // 共用更新 lib AppUpdater：github 版查 GitHub Releases 並下載安裝；play 版用 Play 應用程式內更新
     "githubImplementation"(project(":updater-github"))
     "playImplementation"(project(":updater-play"))
-    // Compose 更新入口：主畫面 UpdateIconButton、設定頁 AboutUpdateSection
+    // Compose 更新入口：設定頁 AboutUpdateSection
     implementation(project(":updater-compose"))
     debugImplementation(libs.compose.ui.tooling)
 }

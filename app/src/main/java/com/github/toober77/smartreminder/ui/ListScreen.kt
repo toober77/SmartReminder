@@ -40,7 +40,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.github.toober77.appupdater.compose.UpdateIconButton
 import com.github.toober77.smartreminder.alarm.Engine
 import com.github.toober77.smartreminder.data.AppDatabase
 import com.github.toober77.smartreminder.data.Reminder
@@ -69,8 +68,6 @@ fun ListScreen(nav: (Route) -> Unit, resumeTick: Int) {
                     IconButton(onClick = { nav(Route.Settings) }) {
                         Icon(Icons.Filled.Settings, contentDescription = "設定與權限")
                     }
-                    // v1.0.10：AppUpdater 的更新入口（system_update 圖示，有新版時右上角小紅點），點擊開啟更新視窗
-                    UpdateIconButton()
                 },
             )
         },

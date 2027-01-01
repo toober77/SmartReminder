@@ -52,6 +52,11 @@ open class MainActivity : ComponentActivity() {
         // 從通知開啟的 NotificationEditActivity、捷徑開啟的 AddReminderShortcutActivity 是子類別，不顯示。
         // lib 另外只在 ACTION_MAIN + CATEGORY_LAUNCHER 且更新後第一次開啟時才顯示。
         if (javaClass == MainActivity::class.java) {
+            // 只在從桌面圖示開啟主畫面時安靜檢查更新（每天最多一次），不在通知、捷徑或背景檢查
+            if (savedInstanceState == null && !fromNotification &&
+                intent?.action == Intent.ACTION_MAIN && intent?.hasCategory(Intent.CATEGORY_LAUNCHER) == true) {
+                com.github.toober77.appupdater.Updater.get(this).checkQuietly { }
+            }
             com.github.toober77.appupdater.ReleaseNotes.showIfLaunchedFromLauncher(this, savedInstanceState, R.string.release_notes)
         }
     }

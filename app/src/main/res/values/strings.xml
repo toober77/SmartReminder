@@ -3,6 +3,6 @@
     <string name="app_name">智慧提醒</string>
     <string name="tile_label">智慧提醒</string>
     <string name="shortcut_add_label">新增提醒</string>
-    <!-- v1.0.10 更新說明 -->
-    <string name="release_notes">• 主畫面右上角新增更新圖示，有新版本時顯示小紅點，點一下就能檢查更新\n• 設定頁最下方新增「關於與更新」，可查看目前版本並檢查更新\n• 更新視窗會直接顯示本版更新內容</string>
+    <!-- v1.0.11 更新說明 -->
+    <string name="release_notes">• 更新入口移到設定頁最下方的「應用程式更新」，主畫面右上角不再顯示更新圖示\n• 設定頁的「應用程式更新」會顯示目前版本，有新版本時顯示小紅點和新版號\n• 點「應用程式更新」可查看本版更新內容並檢查更新，更新視窗左下角可開啟 GitHub（GitHub 版）或 Google Play（Play 版）</string>
 </resources>

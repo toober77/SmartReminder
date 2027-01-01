@@ -112,7 +112,7 @@ fun SettingsScreen(nav: (Route) -> Unit, resumeTick: Int) {
                 }
             }
 
-            // v1.0.10：設定頁最下方放 AppUpdater 的「關於與更新」（檢查更新、github 版另有 GitHub 頁面）
+            // v1.0.11：唯一的更新入口，放在設定頁最下方（AppUpdater 的「應用程式更新」）
             AboutUpdateSection(releaseNotes = stringResource(R.string.release_notes))
         }
     }
